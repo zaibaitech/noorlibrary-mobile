@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DEFAULT_READER_SETTINGS, sanitizeReaderSettings, type ReaderSettings } from "../lib/readerSettings";
-import type { Edition } from "../api/types";
+import type { CatalogBook, Edition, LibraryEntry } from "../api/types";
 
 /**
  * Local persistence (AsyncStorage works in Expo Go and EAS builds).
@@ -8,7 +8,7 @@ import type { Edition } from "../api/types";
  */
 const PREFIX = "noor.mobile.";
 
-async function readJson<T>(key: string): Promise<T | null> {
+export async function readJson<T>(key: string): Promise<T | null> {
   try {
     const raw = await AsyncStorage.getItem(PREFIX + key);
     return raw ? (JSON.parse(raw) as T) : null;
@@ -17,7 +17,7 @@ async function readJson<T>(key: string): Promise<T | null> {
   }
 }
 
-async function writeJson(key: string, value: unknown): Promise<void> {
+export async function writeJson(key: string, value: unknown): Promise<void> {
   try {
     await AsyncStorage.setItem(PREFIX + key, JSON.stringify(value));
   } catch {
@@ -32,6 +32,10 @@ export type ReadingProgress = {
   chapterId: string;
   /** 0–100 */
   percent: number;
+  /** How far into the passage the page started, 0–1. */
+  fraction?: number;
+  /** Progress through the free sample, not the whole book. */
+  sample?: boolean;
   updatedAt: string;
 };
 
@@ -131,7 +135,69 @@ export async function saveUiLanguage(language: UiLanguage): Promise<void> {
   await writeJson("uiLanguage", language);
 }
 
-/** Phase 2 will replace this with real offline downloads. For now it lists books cached by the reader, if any. */
-export async function getDownloadedBookIds(): Promise<string[]> {
-  return (await readJson<string[]>("downloads")) ?? [];
+export type Appearance = "system" | "light" | "dark";
+
+export async function getAppearance(): Promise<Appearance> {
+  const raw = await readJson<unknown>("appearance");
+  return raw === "light" || raw === "dark" ? raw : "system";
 }
+
+export async function saveAppearance(value: Appearance): Promise<void> {
+  await writeJson("appearance", value);
+}
+
+export async function removeOpenedBook(bookId: string): Promise<void> {
+  await writeJson("opened", (await getOpenedBooks()).filter((b) => b.bookId !== bookId));
+}
+
+/* ------------------------------------------------------------------ highlights and notes */
+
+export const HIGHLIGHT_COLORS = ["gold", "green", "blue", "rose"] as const;
+export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
+
+/** A highlighted passage, optionally with the reader's note. */
+export type Highlight = {
+  unitId: string;
+  chapterId: string;
+  edition: Edition;
+  color: HighlightColor;
+  note?: string;
+  label: string;
+  createdAt: string;
+};
+
+export async function getHighlights(bookId: string): Promise<Highlight[]> {
+  return (await readJson<Highlight[]>("highlights." + bookId)) ?? [];
+}
+
+export async function saveHighlight(bookId: string, highlight: Omit<Highlight, "createdAt">): Promise<Highlight[]> {
+  const list = await getHighlights(bookId);
+  const index = list.findIndex((h) => h.unitId === highlight.unitId && h.edition === highlight.edition);
+  const next = [...list];
+  if (index >= 0) next[index] = { ...highlight, createdAt: list[index].createdAt };
+  else next.push({ ...highlight, createdAt: new Date().toISOString() });
+  await writeJson("highlights." + bookId, next);
+  return next;
+}
+
+export async function removeHighlight(bookId: string, unitId: string, edition: Edition): Promise<Highlight[]> {
+  const next = (await getHighlights(bookId)).filter((h) => !(h.unitId === unitId && h.edition === edition));
+  await writeJson("highlights." + bookId, next);
+  return next;
+}
+
+/* ------------------------------------------------------------------ offline copies of account and catalogue */
+
+/** The account last signed in on this device. It outlives an expired session, so bought books open offline. */
+export type Account = { id: string; email: string | null };
+
+export const getAccount = (): Promise<Account | null> => readJson<Account>("account");
+export const saveAccount = (account: Account | null): Promise<void> => writeJson("account", account);
+
+export type SavedCatalog = { books: CatalogBook[]; savedAt: string };
+
+export const getSavedCatalog = (): Promise<SavedCatalog | null> => readJson<SavedCatalog>("catalog");
+export const saveCatalog = (books: CatalogBook[]): Promise<void> => writeJson("catalog", { books, savedAt: new Date().toISOString() });
+
+export const getSavedLibrary = (accountId: string): Promise<LibraryEntry[] | null> => readJson<LibraryEntry[]>("library." + accountId);
+export const saveLibrary = (accountId: string, entries: LibraryEntry[] | null): Promise<void> => writeJson("library." + accountId, entries);

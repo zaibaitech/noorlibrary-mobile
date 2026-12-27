@@ -1,759 +1,482 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  Modal,
-  Animated,
-  Pressable,
-  StyleSheet,
-  Text,
-  ScrollView,
-  TextInput,
-  View,
-  useColorScheme,
-  type ViewToken,
-} from "react-native";
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
-import { fetchBook, fetchBookContent } from "../../src/api/mobileApi";
-import type { BookContent, BookDetails, Edition } from "../../src/api/types";
+import { fetchBook, fetchFullContent, type ContentFailure } from "../../src/api/mobileApi";
+import type { BookContent, CatalogBook, Edition } from "../../src/api/types";
+import { displayTitle } from "../../src/components/BookCard";
+import { Segmented } from "../../src/components/Chips";
+import { ReaderSettingsControls } from "../../src/components/ReaderSettingsControls";
+import { Button, EmptyState, IconButton, Sheet } from "../../src/components/ui";
 import { percentRead } from "../../src/lib/access";
-import {
-  buildRows,
-  chapterTitle,
-  countUnits,
-  passageView,
-  rowIndexForChapter,
-  rowIndexForUnit,
-  searchablePassages,
-  type ReaderRow,
-} from "../../src/lib/readerModel";
-import { lineHeightFactor, resolvePalette, type ReaderSettings } from "../../src/lib/readerSettings";
-import { searchPassages, stripVowels } from "../../src/lib/search";
+import { MALIKI_PATH } from "../../src/lib/curation";
+import { buildRows, chapterTitle, countUnits, searchablePassages, type ReaderRow } from "../../src/lib/readerModel";
+import { chapterMinutes } from "../../src/lib/readingTime";
+import { resolvePalette, type ReaderPalette } from "../../src/lib/readerSettings";
+import { hasArabic, searchPassages } from "../../src/lib/search";
+import { PagedReader } from "../../src/reader/PagedReader";
+import { PassageSheet } from "../../src/reader/PassageSheet";
+import { ScrollReader } from "../../src/reader/ScrollReader";
+import { Scrubber } from "../../src/reader/Scrubber";
+import { HIGHLIGHT_FILL, turnsRtl, type PassageTarget, type ReaderHandle, type ReaderPosition } from "../../src/reader/types";
+import { useAuth, useSettings } from "../../src/state/AppProviders";
+import { useLibrary } from "../../src/state/LibraryProvider";
+import { loadSavedBook } from "../../src/storage/downloads";
 import {
   getBookmarks,
+  getHighlights,
   getProgress,
-  getReaderSettings,
   markBookOpened,
+  removeHighlight,
+  saveHighlight,
   saveProgress,
-  saveReaderSettings,
   toggleBookmark,
   type Bookmark,
+  type Highlight,
 } from "../../src/storage/localStore";
-import { ReaderSettingsControls } from "../../src/components/ReaderSettingsControls";
-import { useSettings } from "../../src/state/AppProviders";
+import { rowDir, TOUCH } from "../../src/theme/layout";
+import { textStyle, type } from "../../src/theme/type";
 
-type Panel = null | "aa" | "contents" | "search";
+type Panel = null | "display" | "contents" | "search";
+type Tab = "contents" | "bookmarks" | "notes";
+type Loaded = { book: CatalogBook; content: BookContent; start: { chapterIndex: number; unitId?: string; fraction?: number }; knownPercent: number };
+
+/** After this long a saved copy is checked against the service, in the background. */
+const REFRESH_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+
+const mainText = (p: PassageTarget["passage"]) => p.arabicVowelled ?? p.arabic ?? p.text ?? p.translation ?? "";
 
 export default function ReaderScreen() {
-  const params = useLocalSearchParams<{ id: string; edition?: string; unit?: string; sample?: string }>();
+  const params = useLocalSearchParams<{ id: string; edition?: string }>();
   const id = params.id;
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const systemScheme = useColorScheme();
-  const { t, language } = useSettings();
+  const { t, language, isRTL, dark, readerDefaults: settings, setReaderDefaults: setSettings, ready: settingsReady } = useSettings();
+  const { account, ready: authReady } = useAuth();
+  const { books, keep, remove } = useLibrary();
+  const arabicUi = language === "ar";
 
-  const [details, setDetails] = useState<BookDetails | null>(null);
-  const [edition, setEdition] = useState<Edition>(params.edition === "ar" ? "ar" : "en");
-  const [content, setContent] = useState<BookContent | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [settings, setSettings] = useState<ReaderSettings | null>(null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [failure, setFailure] = useState<ContentFailure | "not-found" | null>(null);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
-  const [chrome, setChrome] = useState(true);
+  const [highlights, setHighlights] = useState<Highlight[]>([]);
+  const [position, setPosition] = useState<ReaderPosition | null>(null);
+  const [preview, setPreview] = useState<number | null>(null);
+  const [chrome, setChrome] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
-  const [contentsTab, setContentsTab] = useState<"contents" | "bookmarks">("contents");
+  const [tab, setTab] = useState<Tab>("contents");
   const [query, setQuery] = useState("");
-  const [current, setCurrent] = useState<{ unitId: string; chapterId: string; unitIndex: number } | null>(null);
-  const [highlight, setHighlight] = useState<string | null>(null);
-  const [topBarHeight, setTopBarHeight] = useState(0);
-  const [bottomBarHeight, setBottomBarHeight] = useState(0);
-  const chromeAnim = useRef(new Animated.Value(1)).current;
+  const [passage, setPassage] = useState<PassageTarget | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const view = useRef<ReaderHandle>(null);
+  const turn = useRef(0);
+  const palette = resolvePalette(settings.theme, dark);
+  const chromeAnim = useRef(new Animated.Value(0)).current;
 
-  // Smoothly fade the top and bottom chrome in and out for distraction-free reading.
   useEffect(() => {
-    Animated.timing(chromeAnim, { toValue: chrome ? 1 : 0, duration: 220, useNativeDriver: true }).start();
+    Animated.timing(chromeAnim, { toValue: chrome ? 1 : 0, duration: 200, useNativeDriver: true }).start();
   }, [chrome, chromeAnim]);
 
-  const listRef = useRef<FlatList<ReaderRow>>(null);
-  const pendingUnit = useRef<string | null>(null);
-  const restored = useRef(false);
+  /* ---------------------------------------------------------------- loading */
 
-  const palette = resolvePalette(settings?.theme ?? "system", systemScheme === "dark");
+  const load = async (wantedEdition?: Edition) => {
+    const now = ++turn.current;
+    const stale = () => now !== turn.current;
+    setFailure(null);
+    setLoaded(null);
+    setPosition(null);
+    const place = await getProgress(id);
+    const book = books.find((b) => b.id === id) ?? (await fetchBook(id)).book;
+    if (stale()) return;
+    if (!book) return setFailure("not-found");
+    const edition = wantedEdition ?? place?.edition ?? (arabicUi && book.editions.includes("ar") ? "ar" : book.editions[0]);
 
-  // Load details, settings and content.
+    // A copy on the device opens at once, online or not.
+    const saved = await loadSavedBook(id, edition, account?.id);
+    let content = saved?.content ?? null;
+    if (saved && Date.now() - Date.parse(saved.savedAt) > REFRESH_AFTER_MS) {
+      void fetchFullContent(id, edition).then((fresh) => {
+        if (!fresh.ok || fresh.source !== "api") return;
+        if (fresh.content.access === "full") void keep(fresh.content, book.paid);
+        // The service answered and no longer grants the whole book (a refund, for example).
+        else if (book.paid) void remove(id);
+      });
+    }
+    if (!content) {
+      const result = await fetchFullContent(id, edition);
+      if (stale()) return;
+      if (!result.ok) return setFailure(result.reason);
+      content = result.content;
+      if (result.source === "api" && content.access === "full") void keep(content, book.paid);
+    }
+    const [marks, notes] = await Promise.all([getBookmarks(id), getHighlights(id)]);
+    if (stale()) return;
+    if (!content.chapters.length) return setFailure("unavailable");
+
+    const resume = place && place.edition === edition ? place : null;
+    const byUnit = resume?.unitId ? content.chapters.findIndex((c) => c.units.some((u) => u.id === resume.unitId)) : -1;
+    const byChapter = resume ? content.chapters.findIndex((c) => c.id === resume.chapterId) : -1;
+    setBookmarks(marks);
+    setHighlights(notes);
+    setLoaded({ book, content, knownPercent: resume?.percent ?? 0, start: byUnit >= 0 ? { chapterIndex: byUnit, unitId: resume!.unitId, fraction: resume!.fraction } : { chapterIndex: Math.max(0, byChapter) } });
+    void markBookOpened({ bookId: id, edition, title: book.title, titleAr: book.titleAr, author: book.author, coverUrl: book.coverUrl, paid: book.paid });
+  };
+
+  const canLoad = !!id && authReady && settingsReady && books.length > 0;
   useEffect(() => {
-    let active = true;
-    if (!id) return;
-    (async () => {
-      const [bookResult, prefs, saved] = await Promise.all([fetchBook(id), getReaderSettings(), getProgress(id)]);
-      if (!active) return;
-      setDetails(bookResult.book);
-      setSettings(prefs);
-      const wanted: Edition =
-        params.edition === "ar" || params.edition === "en"
-          ? params.edition
-          : saved?.edition ?? (bookResult.book?.editions.includes("ar") && !bookResult.book.editions.includes("en") ? "ar" : "en");
-      setEdition(wanted);
-      pendingUnit.current = params.unit || (saved && saved.edition === wanted ? saved.unitId : null);
-      const result = await fetchBookContent(id, { edition: wanted });
-      if (!active) return;
-      if (result.ok) {
-        setContent(result.content);
-        setError(null);
-        if (bookResult.book) {
-          void markBookOpened({
-            bookId: id,
-            edition: wanted,
-            title: bookResult.book.title,
-            titleAr: bookResult.book.titleAr,
-            author: bookResult.book.author,
-            coverUrl: bookResult.book.coverUrl,
-            paid: bookResult.book.paid,
-          });
-        }
-      } else {
-        setError(result.message);
-      }
-      setBookmarks(await getBookmarks(id));
-      setLoading(false);
-    })();
+    if (canLoad) void load(params.edition === "ar" || params.edition === "en" ? params.edition : undefined);
+    const token = turn;
     return () => {
-      active = false;
+      token.current++;
     };
+    // Once per book; later catalogue refreshes must not reload the page being read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, canLoad]);
 
-  const switchEdition = async (next: Edition) => {
-    if (!id || next === edition) return;
-    setEdition(next);
-    setLoading(true);
-    restored.current = false;
-    pendingUnit.current = null;
-    const result = await fetchBookContent(id, { edition: next });
-    if (result.ok) {
-      setContent(result.content);
-      setError(null);
-    } else {
-      setContent(null);
-      setError(result.message);
+  /* ---------------------------------------------------------------- derived */
+
+  const content = loaded?.content ?? null;
+  const chapters = useMemo<ReaderRow[][]>(() => {
+    if (!content) return [];
+    const out: ReaderRow[][] = [];
+    for (const row of buildRows(content)) {
+      if (row.kind === "chapter") out.push([row]);
+      else out[out.length - 1].push(row);
     }
-    setLoading(false);
-  };
+    return out;
+  }, [content]);
+  const total = useMemo(() => (content ? countUnits(content) : 0), [content]);
+  const edition = content?.edition ?? "en";
+  const marksHere = useMemo(() => bookmarks.filter((b) => b.edition === edition), [bookmarks, edition]);
+  const notesHere = useMemo(() => highlights.filter((h) => h.edition === edition), [highlights, edition]);
+  const highlightMap = useMemo(() => new Map(notesHere.map((h) => [h.unitId, h])), [notesHere]);
+  const bookmarkSet = useMemo(() => new Set(marksHere.map((b) => b.unitId)), [marksHere]);
+  const searchable = useMemo(() => (content && panel === "search" ? searchablePassages(content, arabicUi) : []), [content, panel, arabicUi]);
+  const hits = useMemo(() => (query.trim() ? searchPassages(searchable, query) : []), [searchable, query]);
 
-  const rows = useMemo(() => (content ? buildRows(content) : []), [content]);
-  const totalUnits = useMemo(() => (content ? countUnits(content) : 0), [content]);
+  const percent = position ? percentRead(position.endUnitIndex, total) : 0;
+  const excerpt = !!content?.bundled && content.access === "full";
 
-  const scrollToRow = useCallback((index: number) => {
-    if (index < 0) return;
-    try {
-      listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.05 });
-    } catch {
-      // handled by onScrollToIndexFailed
-    }
-  }, []);
-
-  const jumpToUnit = useCallback(
-    (unitId: string) => {
-      const index = rowIndexForUnit(rows, unitId);
-      if (index < 0) return;
-      scrollToRow(index);
-      setHighlight(unitId);
-      setTimeout(() => setHighlight(null), 2200);
-      setPanel(null);
-    },
-    [rows, scrollToRow],
-  );
-
-  // Restore the last passage once rows exist.
   useEffect(() => {
-    if (!rows.length || restored.current) return;
-    restored.current = true;
-    const unit = pendingUnit.current;
-    if (unit && rowIndexForUnit(rows, unit) >= 0) {
-      setTimeout(() => jumpToUnit(unit), 250);
-    }
-  }, [rows, jumpToUnit]);
-
-  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken<ReaderRow>[] }) => {
-    const first = viewableItems.find((v) => v.item.kind === "passage") ?? viewableItems[0];
-    if (!first) return;
-    const row = first.item;
-    if (row.kind === "passage") setCurrent({ unitId: row.passage.id, chapterId: row.chapter.id, unitIndex: row.unitIndex });
-    else {
-      const next = row.chapter.units[0];
-      if (next) setCurrent((prev) => ({ unitId: next.id, chapterId: row.chapter.id, unitIndex: prev?.chapterId === row.chapter.id ? prev.unitIndex : 0 }));
-    }
-  }).current;
-
-  // Save progress (debounced).
-  useEffect(() => {
-    if (!current || !id || !content) return;
+    if (!position || !content || !loaded) return;
     const timer = setTimeout(() => {
-      void saveProgress({ bookId: id, edition, unitId: current.unitId, chapterId: current.chapterId, percent: percentRead(current.unitIndex, totalUnits) });
-    }, 600);
+      void saveProgress({
+        bookId: id,
+        edition: content.edition,
+        unitId: position.unitId ?? "",
+        fraction: position.fraction,
+        chapterId: content.chapters[position.chapterIndex].id,
+        // An offline excerpt says nothing about how much of the book has been read.
+        percent: excerpt ? loaded.knownPercent : percent,
+        sample: content.access === "sample" || undefined,
+      });
+    }, 500);
     return () => clearTimeout(timer);
-  }, [current, id, edition, content, totalUnits]);
+  }, [position, content, loaded, id, percent, excerpt]);
 
-  const updateSettings = (next: ReaderSettings) => {
-    setSettings(next);
-    void saveReaderSettings(next);
+  const locate = useCallback((unitId: string) => chapters.findIndex((rows) => rows.some((r) => r.kind === "passage" && r.passage.id === unitId)), [chapters]);
+  const jump = (unitId: string) => {
+    const chapter = locate(unitId);
+    if (chapter < 0) return;
+    view.current?.goTo(chapter, unitId);
+    setPanel(null);
+    setChrome(false);
+    setFlash(unitId);
+    setTimeout(() => setFlash((f) => (f === unitId ? null : f)), 2000);
+  };
+  const unitAt = (index: number) => {
+    for (const rows of chapters) for (const r of rows) if (r.kind === "passage" && r.unitIndex === index) return r;
+    return null;
   };
 
-  const currentBookmarked = !!current && bookmarks.some((b) => b.unitId === current.unitId && b.edition === edition);
+  const bookmark = async (target: { unitId: string; chapterId: string; label: string }) => setBookmarks(await toggleBookmark(id, { ...target, edition, label: target.label.slice(0, 160) }));
 
-  const onToggleBookmark = async () => {
-    if (!current || !id || !content) return;
-    const chapter = content.chapters.find((c) => c.id === current.chapterId);
-    const passage = chapter?.units.find((u) => u.id === current.unitId);
-    const label = (passage?.arabic ?? passage?.text ?? passage?.translation ?? current.unitId).slice(0, 120);
-    setBookmarks(await toggleBookmark(id, { unitId: current.unitId, chapterId: current.chapterId, edition, label }));
-  };
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
-  const hits = useMemo(() => (content && query.trim() ? searchPassages(searchablePassages(content, language === "ar"), query) : []), [content, query, language]);
+  /* ---------------------------------------------------------------- states without text */
 
-  const percent = current ? percentRead(current.unitIndex, totalUnits) : 0;
-  const title = details ? (language === "ar" && details.titleAr ? details.titleAr : details.title) : "";
-  const bilingual = !!content?.hasTranslation || (!!details && details.editions.length > 1 && !!content?.hasTranslation);
-
-  if (loading || !settings) {
+  if (!loaded || !content) {
+    const message = failure === "offline" ? [t("readerOffline"), t("readerOfflineBody")] : failure === "signin-required" ? [t("readerSignIn"), t("readerNotice")] : failure === "not-found" ? [t("notFound"), ""] : [t("readerUnavailable"), t("readerUnavailableBody")];
     return (
-      <View style={[styles.center, { backgroundColor: palette.background }]}>
-        <ActivityIndicator color={palette.accent} />
+      <View style={{ flex: 1, backgroundColor: palette.background, paddingTop: insets.top + 4 }}>
+        <StatusBar style={palette.dark ? "light" : "dark"} />
+        <IconButton icon={isRTL ? "chevron-forward" : "chevron-back"} label={t("back")} onPress={goBack} color={palette.text} style={{ marginHorizontal: 8, alignSelf: isRTL ? "flex-end" : "flex-start" }} />
+        <View style={{ flex: 1, justifyContent: "center", paddingBottom: 60 }}>
+          {failure ? (
+            <EmptyState
+              icon={failure === "offline" ? "cloud-offline-outline" : failure === "signin-required" ? "lock-closed-outline" : "book-outline"}
+              title={message[0]}
+              body={message[1]}
+              action={failure === "signin-required" ? t("signInToSee") : failure === "not-found" ? t("goHome") : t("retry")}
+              onAction={() => (failure === "signin-required" ? router.replace("/account") : failure === "not-found" ? router.replace("/") : void load(params.edition === "ar" || params.edition === "en" ? params.edition : undefined))}
+            />
+          ) : (
+            <ActivityIndicator color={palette.accent} />
+          )}
+        </View>
       </View>
     );
   }
 
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"));
+  /* ---------------------------------------------------------------- reading */
+
+  const { book } = loaded;
+  const title = displayTitle(book, arabicUi);
+  const chapter = content.chapters[position?.chapterIndex ?? loaded.start.chapterIndex];
+  const chapterName = chapterTitle(chapter, content.language, arabicUi);
+  const scrubbed = preview !== null ? unitAt(preview) : null;
+  const currentText = () => chapter.units.find((u) => u.id === position?.unitId);
+  const bookmarkedHere = !!position?.unitId && bookmarkSet.has(position.unitId);
+  const shareText = passage ? [passage.passage.arabicVowelled ?? passage.passage.arabic, passage.passage.text, passage.passage.translation].filter(Boolean).join("\n").replace(/\*/g, "") : "";
+  const passageChapter = passage ? content.chapters.find((c) => c.id === passage.chapterId) : undefined;
+
+  const ReaderView = settings.layout === "scroll" ? ScrollReader : PagedReader;
+  const readerStart = position ? { chapterIndex: position.chapterIndex, unitId: position.unitId ?? undefined, fraction: position.fraction } : loaded.start;
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.background }}>
-      {error || !content ? (
-        <View style={[styles.center, { padding: 24 }]}>
-          <Text style={{ color: palette.text, textAlign: "center", fontSize: 16 }}>{error ?? t("notFound")}</Text>
-          <Pressable onPress={goBack} style={[styles.smallButton, { borderColor: palette.accent }]}>
-            <Text style={{ color: palette.accent, fontWeight: "700" }}>{t("back")}</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <FlatList
-          ref={listRef}
-          data={rows}
-          keyExtractor={(row) => row.key}
-          contentContainerStyle={{
-            // Keep the text clear of the (overlay) top bar and bottom scrubber, plus the safe areas.
-            paddingTop: Math.max(topBarHeight, insets.top + 56) + 12,
-            paddingBottom: Math.max(bottomBarHeight, insets.bottom + 96) + 28,
-            paddingHorizontal: 24,
-          }}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={{ itemVisiblePercentThreshold: 10 }}
-          onScrollToIndexFailed={({ index, averageItemLength }) => {
-            listRef.current?.scrollToOffset({ offset: Math.max(0, index * (averageItemLength || 120)), animated: false });
-            setTimeout(() => listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.05 }), 120);
-          }}
-          initialNumToRender={12}
-          windowSize={9}
-          ListHeaderComponent={
-            <View style={{ gap: 8, marginBottom: 8 }}>
-              {content.access === "sample" ? <Banner text={t("sampleBanner")} palette={palette} /> : null}
-              {content.bundled ? <Banner text={t("bundledBanner")} palette={palette} /> : null}
-              {details && details.editions.length > 1 ? (
-                <View style={styles.editionRow}>
-                  {details.editions.map((e) => (
-                    <Pressable
-                      key={e}
-                      onPress={() => switchEdition(e)}
-                      style={[styles.editionChip, { borderColor: e === edition ? palette.accent : palette.line, backgroundColor: e === edition ? palette.accent : "transparent" }]}
-                    >
-                      <Text style={{ color: e === edition ? palette.accentText : palette.text }}>{e === "ar" ? t("editionArabic") : t("editionEnglish")}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              ) : null}
-            </View>
-          }
-          ListFooterComponent={
-            <Text style={{ color: palette.muted, textAlign: "center", marginTop: 30 }}>
-              {content.bundled && content.totalChapters && content.totalChapters > content.chapters.length
-                ? ""
-                : content.access === "sample"
-                  ? t("endOfSample")
-                  : t("endOfBook")}
-            </Text>
-          }
-          renderItem={({ item }) =>
-            item.kind === "chapter" ? (
-              <Pressable onPress={() => setChrome((c) => !c)}>
-                <ChapterHeading row={item} content={content} settings={settings} palette={palette} preferArabicUi={language === "ar"} />
-              </Pressable>
-            ) : (
-              <PassageRow
-                row={item}
-                language={content.language}
-                settings={settings}
-                palette={palette}
-                bookmarked={bookmarks.some((b) => b.unitId === item.passage.id && b.edition === edition)}
-                highlighted={highlight === item.passage.id}
-                onPress={() => setChrome((c) => !c)}
-              />
-            )
-          }
-        />
-      )}
+      <StatusBar style={palette.dark ? "light" : "dark"} />
+      <ReaderView
+        ref={view}
+        content={content}
+        chapters={chapters}
+        settings={settings}
+        palette={palette}
+        arabicUi={arabicUi}
+        start={readerStart}
+        highlights={highlightMap}
+        bookmarks={bookmarkSet}
+        flash={flash}
+        insets={insets}
+        badge={content.access === "sample" ? t("sample") : excerpt ? t("excerpt") : undefined}
+        end={<EndCard book={book} content={content} palette={palette} excerpt={excerpt} onRetry={() => void load(content.edition)} />}
+        onPosition={setPosition}
+        onTap={() => setChrome((c) => !c)}
+        onPassage={setPassage}
+      />
 
-      {!error && content ? (
-        <Animated.View
-          pointerEvents={chrome ? "auto" : "none"}
-          onLayout={(e) => setTopBarHeight(e.nativeEvent.layout.height)}
-          style={[
-            styles.topBar,
-            {
-              paddingTop: insets.top + 6,
-              backgroundColor: palette.surface,
-              borderBottomColor: palette.line,
-              opacity: chromeAnim,
-              transform: [{ translateY: chromeAnim.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }],
-            },
-          ]}
-        >
-          <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel={t("back")} style={styles.iconBtn}>
-            <Ionicons name="arrow-back" size={24} color={palette.text} />
-          </Pressable>
-          <Text style={[styles.topTitle, { color: palette.text }]} numberOfLines={1}>
-            {title}
+      <Animated.View
+        pointerEvents={chrome ? "auto" : "none"}
+        accessibilityElementsHidden={!chrome}
+        importantForAccessibility={chrome ? "auto" : "no-hide-descendants"}
+        style={[styles.topBar, { paddingTop: insets.top + 2, backgroundColor: palette.surface, borderColor: palette.line, flexDirection: rowDir(isRTL), opacity: chromeAnim, transform: [{ translateY: chromeAnim.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }] }]}
+      >
+        <IconButton icon={isRTL ? "chevron-forward" : "chevron-back"} label={t("back")} onPress={goBack} color={palette.text} />
+        <Text style={[textStyle("bookTitle", title, "center"), { color: palette.text, flex: 1 }]} numberOfLines={1}>
+          {title}
+        </Text>
+        <IconButton icon="search" size={22} label={t("searchInBook")} onPress={() => setPanel("search")} color={palette.text} />
+        <IconButton
+          icon={bookmarkedHere ? "bookmark" : "bookmark-outline"}
+          size={22}
+          label={bookmarkedHere ? t("removeBookmark") : t("bookmark")}
+          selected={bookmarkedHere}
+          color={bookmarkedHere ? palette.accent : palette.text}
+          onPress={() => {
+            const unit = currentText();
+            if (unit) void bookmark({ unitId: unit.id, chapterId: chapter.id, label: mainText(unit) });
+          }}
+        />
+      </Animated.View>
+
+      <Animated.View
+        pointerEvents={chrome ? "auto" : "none"}
+        accessibilityElementsHidden={!chrome}
+        importantForAccessibility={chrome ? "auto" : "no-hide-descendants"}
+        style={[styles.bottomBar, { paddingBottom: insets.bottom + 6, backgroundColor: palette.surface, borderColor: palette.line, opacity: chromeAnim, transform: [{ translateY: chromeAnim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }]}
+      >
+        <View style={[styles.place, { flexDirection: rowDir(isRTL) }]}>
+          <Text style={[textStyle("caption", scrubbed ? chapterTitle(scrubbed.chapter, content.language, arabicUi) : chapterName, undefined, isRTL), { color: palette.text, flex: 1 }]} numberOfLines={1}>
+            {scrubbed ? chapterTitle(scrubbed.chapter, content.language, arabicUi) : chapterName}
           </Text>
-          <Pressable
-            onPress={() => {
-              setQuery("");
-              setPanel("search");
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={t("search")}
-            style={styles.iconBtn}
-          >
-            <Ionicons name="search" size={22} color={palette.text} />
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setContentsTab("contents");
-              setPanel("contents");
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={t("contents")}
-            style={styles.iconBtn}
-          >
-            <Ionicons name="list" size={24} color={palette.text} />
-          </Pressable>
-        </Animated.View>
-      ) : null}
-
-      {content ? (
-        <Animated.View
-          pointerEvents={chrome ? "auto" : "none"}
-          onLayout={(e) => setBottomBarHeight(e.nativeEvent.layout.height)}
-          style={[
-            styles.bottomBar, { paddingBottom: insets.bottom + 8,
-              backgroundColor: palette.surface,
-              borderTopColor: palette.line,
-              opacity: chromeAnim,
-              transform: [{ translateY: chromeAnim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
-            },
-          ]}
-        >
-          <View style={styles.sliderRow}>
-            <PositionSlider
-              value={current?.unitIndex ?? 0}
-              max={Math.max(0, totalUnits - 1)}
-              color={palette.accent}
-              track={palette.line}
-              onChange={(index) => {
-                const row = rows.find((r) => r.kind === "passage" && r.unitIndex === index);
-                if (row && row.kind === "passage") scrollToRow(rowIndexForUnit(rows, row.passage.id));
-              }}
-            />
-            <Text style={{ color: palette.muted, fontSize: 12, minWidth: 42, textAlign: "right" }}>{percent}%</Text>
-          </View>
-          <View style={styles.bottomActions}>
-            <Pressable onPress={() => setPanel("aa")} accessibilityRole="button" accessibilityLabel={t("aaTitle")} style={styles.iconBtn}>
-              <Text style={{ color: palette.text, fontSize: 18, fontWeight: "700" }}>Aa</Text>
-            </Pressable>
-            <Text style={{ color: palette.muted, fontSize: 12, flex: 1, textAlign: "center" }} numberOfLines={1}>
-              {current ? chapterTitle(content.chapters.find((c) => c.id === current.chapterId) ?? content.chapters[0], content.language, language === "ar") : ""}
-            </Text>
-            <Pressable onPress={onToggleBookmark} accessibilityRole="button" accessibilityLabel={t("bookmark")} style={styles.iconBtn}>
-              <Ionicons name={currentBookmarked ? "bookmark" : "bookmark-outline"} size={22} color={currentBookmarked ? palette.accent : palette.text} />
-            </Pressable>
-          </View>
-        </Animated.View>
-      ) : null}
-
-      {/* Aa settings sheet */}
-      <Sheet visible={panel === "aa"} onClose={() => setPanel(null)} palette={palette} title={t("aaTitle")} closeLabel={t("close")}>
-        <ReaderSettingsControls
-          settings={settings}
-          onChange={updateSettings}
-          textColor={palette.text}
-          mutedColor={palette.muted}
-          accent={palette.accent}
-          line={palette.line}
-          surface={palette.background}
-          showMode={bilingual}
-          showVowels={content?.language === "ar"}
-        />
-      </Sheet>
-
-      {/* Contents & bookmarks */}
-      <Sheet visible={panel === "contents"} onClose={() => setPanel(null)} palette={palette} title={t("contents")} closeLabel={t("close")}>
-        <View style={styles.tabsRow}>
-          {(["contents", "bookmarks"] as const).map((tab) => (
-            <Pressable key={tab} onPress={() => setContentsTab(tab)} style={[styles.tab, { borderBottomColor: contentsTab === tab ? palette.accent : "transparent" }]}>
-              <Text style={{ color: contentsTab === tab ? palette.accent : palette.muted, fontWeight: "700" }}>{tab === "contents" ? t("contents") : t("bookmarks")}</Text>
-            </Pressable>
-          ))}
+          <Text style={[type.caption, { color: palette.muted, fontVariant: ["tabular-nums"] }]}>{preview !== null ? percentRead(preview, total) : percent}%</Text>
         </View>
-        {contentsTab === "contents" ? (
-          (content?.chapters ?? []).map((chapter) => {
-            const active = current?.chapterId === chapter.id;
-            const label = chapterTitle(chapter, content?.language ?? edition, language === "ar");
-            return (
-              <Pressable
-                key={chapter.id}
-                onPress={() => {
-                  scrollToRow(rowIndexForChapter(rows, chapter.id));
-                  setPanel(null);
-                }}
-                style={[styles.listItem, { borderBottomColor: palette.line, backgroundColor: active ? palette.highlight : "transparent" }]}
-              >
-                {chapter.partEn || chapter.partAr ? (
-                  <Text style={{ color: palette.muted, fontSize: 11 }}>{content?.language === "ar" ? chapter.partAr ?? chapter.partEn : chapter.partEn ?? chapter.partAr}</Text>
-                ) : null}
-                <Text style={[{ color: active ? palette.accent : palette.text, fontSize: 15 }, content?.language === "ar" && styles.arabicSmall]}>{label}</Text>
-                {chapter.pdfOnly ? <Text style={{ color: palette.muted, fontSize: 12 }}>{t("pdfOnly")}</Text> : null}
-              </Pressable>
-            );
-          })
-        ) : bookmarks.filter((b) => b.edition === edition).length === 0 ? (
-          <Text style={{ color: palette.muted, padding: 16 }}>{t("noBookmarks")}</Text>
-        ) : (
-          bookmarks
-            .filter((b) => b.edition === edition)
-            .map((b) => (
-              <Pressable key={b.unitId} onPress={() => jumpToUnit(b.unitId)} style={[styles.listItem, { borderBottomColor: palette.line }]}>
-                <Text style={[{ color: palette.text }, content?.language === "ar" && styles.arabicSmall]} numberOfLines={2}>
-                  {b.label}
-                </Text>
-              </Pressable>
-            ))
-        )}
+        <Scrubber
+          value={position?.unitIndex ?? 0}
+          max={Math.max(0, total - 1)}
+          color={palette.accent}
+          track={palette.line}
+          rtl={turnsRtl(content.language)}
+          label={t("position")}
+          onPreview={setPreview}
+          onCommit={(index) => {
+            const row = unitAt(index);
+            if (row) view.current?.goTo(locate(row.passage.id), row.passage.id);
+          }}
+        />
+        <View style={[styles.actions, { flexDirection: rowDir(isRTL) }]}>
+          <BarButton icon="list" label={t("contents")} palette={palette} onPress={() => { setTab("contents"); setPanel("contents"); }} />
+          <BarButton icon="document-text-outline" label={t("notes")} palette={palette} onPress={() => { setTab("notes"); setPanel("contents"); }} />
+          <BarButton icon="text" label={t("aaTitle")} palette={palette} onPress={() => setPanel("display")} />
+        </View>
+      </Animated.View>
+
+      <Sheet visible={panel === "display"} onClose={() => setPanel(null)} colors={palette} title={t("aaTitle")}>
+        {book.editions.length > 1 ? (
+          <Segmented
+            value={content.edition}
+            onChange={(next) => {
+              setPanel(null);
+              if (next !== content.edition) void load(next);
+            }}
+            colors={{ track: palette.line, thumb: palette.accent, text: palette.text, activeText: palette.accentText }}
+            options={book.editions.map((e) => ({ value: e, label: e === "ar" ? t("editionArabic") : t("editionEnglish") }))}
+          />
+        ) : null}
+        <ReaderSettingsControls settings={settings} onChange={setSettings} palette={palette} showMode={content.hasTranslation} showVowels={content.language === "ar"} showArabicSize={content.language === "ar"} />
       </Sheet>
 
-      {/* In-book search */}
-      <Sheet visible={panel === "search"} onClose={() => setPanel(null)} palette={palette} title={t("searchInBook")} closeLabel={t("close")}>
+      <Sheet visible={panel === "contents"} onClose={() => setPanel(null)} colors={palette} title={title}>
+        <Segmented value={tab} onChange={setTab} colors={{ track: palette.line, thumb: palette.accent, text: palette.text, activeText: palette.accentText }} options={[{ value: "contents", label: t("contents") }, { value: "bookmarks", label: t("bookmarks") }, { value: "notes", label: t("notes") }]} />
+        <View style={{ height: 8 }} />
+        {tab === "contents"
+          ? content.chapters.map((c, i) => {
+              const active = i === position?.chapterIndex;
+              const label = chapterTitle(c, content.language, arabicUi);
+              const minutes = Math.ceil(chapterMinutes(c));
+              return (
+                <Entry
+                  key={c.id}
+                  palette={palette}
+                  active={active}
+                  onPress={() => {
+                    view.current?.goTo(i);
+                    setPanel(null);
+                    setChrome(false);
+                  }}
+                >
+                  <Text style={[textStyle("body", label, undefined, isRTL), { color: active ? palette.accent : palette.text }]}>{label}</Text>
+                  <Text style={[type.caption, { color: palette.muted, textAlign: hasArabic(label) || isRTL ? "right" : "left" }]}>{c.pdfOnly ? t("pdfOnly") : t(minutes <= 1 ? "minutesOne" : "minutes", { n: minutes })}</Text>
+                </Entry>
+              );
+            })
+          : null}
+        {tab === "bookmarks" ? marksHere.map((b) => <SavedPassage key={b.unitId} label={b.label} chapter={content.chapters.find((c) => c.id === b.chapterId)} content={content} palette={palette} onPress={() => jump(b.unitId)} />) : null}
+        {tab === "bookmarks" && !marksHere.length ? <EmptyLine text={t("noBookmarks")} palette={palette} /> : null}
+        {tab === "notes" ? notesHere.map((h) => <SavedPassage key={h.unitId} label={h.label} note={h.note} fill={HIGHLIGHT_FILL[h.color]} chapter={content.chapters.find((c) => c.id === h.chapterId)} content={content} palette={palette} onPress={() => jump(h.unitId)} />) : null}
+        {tab === "notes" && !notesHere.length ? <EmptyLine text={t("noNotes")} palette={palette} /> : null}
+      </Sheet>
+
+      <Sheet visible={panel === "search"} onClose={() => setPanel(null)} colors={palette} title={t("searchInBook")}>
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder={t("searchInBook")}
+          placeholder={t("searchInBookPlaceholder")}
           placeholderTextColor={palette.muted}
+          accessibilityLabel={t("searchInBook")}
           autoFocus
           autoCorrect={false}
-          style={[styles.searchInput, { borderColor: palette.line, color: palette.text, backgroundColor: palette.background }]}
+          style={[styles.search, { borderColor: palette.line, color: palette.text, backgroundColor: palette.background, textAlign: isRTL ? "right" : "left" }]}
         />
-        <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 6 }}>{t("searchHint")}</Text>
-        {query.trim() && hits.length === 0 ? <Text style={{ color: palette.muted, paddingVertical: 12 }}>{t("noMatches")}</Text> : null}
+        <Text style={[type.caption, { color: palette.muted, marginBottom: 6, textAlign: isRTL ? "right" : "left" }]}>{query.trim() ? (hits.length ? t(hits.length === 1 ? "matchesOne" : "matches", { n: hits.length === 100 ? "100+" : hits.length }) : t("noMatches")) : t("searchHint")}</Text>
         {hits.map((hit) => (
-          <Pressable key={hit.unitId} onPress={() => jumpToUnit(hit.unitId)} style={[styles.listItem, { borderBottomColor: palette.line }]}>
-            <Text style={{ color: palette.accent, fontSize: 12 }}>{hit.chapterTitle}</Text>
-            <Text style={[{ color: palette.text, marginTop: 2 }, content?.language === "ar" && styles.arabicSmall]} numberOfLines={3}>
-              {hit.snippet}
-            </Text>
-          </Pressable>
+          <SavedPassage key={hit.unitId} label={hit.snippet} chapter={content.chapters.find((c) => c.id === hit.chapterId)} content={content} palette={palette} onPress={() => jump(hit.unitId)} />
         ))}
       </Sheet>
+
+      <PassageSheet
+        text={passage ? mainText(passage.passage) : null}
+        shareText={shareText}
+        source={[title, passageChapter ? chapterTitle(passageChapter, content.language, arabicUi) : "", t("appName")].filter(Boolean).join(", ")}
+        highlight={passage ? highlightMap.get(passage.passage.id) : undefined}
+        bookmarked={!!passage && bookmarkSet.has(passage.passage.id)}
+        palette={palette}
+        onClose={() => setPassage(null)}
+        onHighlight={async (color, note) => {
+          if (passage) setHighlights(await saveHighlight(id, { unitId: passage.passage.id, chapterId: passage.chapterId, edition, color, note, label: mainText(passage.passage).slice(0, 160) }));
+        }}
+        onRemoveHighlight={async () => {
+          if (passage) setHighlights(await removeHighlight(id, passage.passage.id, edition));
+        }}
+        onBookmark={() => {
+          if (passage) void bookmark({ unitId: passage.passage.id, chapterId: passage.chapterId, label: mainText(passage.passage) });
+        }}
+      />
     </View>
   );
 }
 
-function Banner({ text, palette }: { text: string; palette: ReturnType<typeof resolvePalette> }) {
+function BarButton({ icon, label, palette, onPress }: { icon: "list" | "text" | "document-text-outline"; label: string; palette: ReaderPalette; onPress: () => void }) {
   return (
-    <View style={[styles.banner, { backgroundColor: palette.highlight }]}>
-      <Text style={{ color: palette.secondary, fontSize: 13 }}>{text}</Text>
+    <View style={styles.barButton}>
+      <IconButton icon={icon} label={label} onPress={onPress} color={palette.text} style={styles.barTouch} />
+      <Text style={[styles.barLabel, { color: palette.muted }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no">
+        {label}
+      </Text>
     </View>
   );
 }
 
-function normalizeHeading(value: string | undefined | null) {
-  return (value ?? "")
-    .replace(/[\s\u064B-\u065F\u0670]+/g, " ")
-    .replace(/[.:：،,;؛]+$/g, "")
-    .trim()
-    .toLowerCase();
-}
-
-function ChapterHeading({
-  row,
-  content,
-  settings,
-  palette,
-  preferArabicUi,
-}: {
-  row: Extract<ReaderRow, { kind: "chapter" }>;
-  content: BookContent;
-  settings: ReaderSettings;
-  palette: ReturnType<typeof resolvePalette>;
-  preferArabicUi: boolean;
-}) {
-  const { chapter, index } = row;
-  const showArabic = content.language === "ar" && settings.mode !== "english" && !!chapter.headingAr;
-  const showEnglish = !!chapter.headingEn && (content.language !== "ar" || settings.mode !== "arabic" || !chapter.headingAr);
-  const arabicHeading = showArabic ? (settings.vowels ? chapter.headingAr : stripVowels(chapter.headingAr ?? "")) : undefined;
-  const englishHeading = showEnglish ? chapter.headingEn : undefined;
-  const fallbackHeading = !showArabic && !showEnglish ? chapterTitle(chapter, content.language, preferArabicUi) : undefined;
-
-  // The part label is only an eyebrow when it says something different from the chapter title.
-  // Some books store the same string in partEn and headingEn (e.g. "Part 1: An Introduction ..."), which printed the title twice.
-  const rawPart = content.language === "ar" && chapter.partAr ? chapter.partAr : chapter.partEn || chapter.partAr;
-  const part = normalizeHeading(rawPart);
-  const duplicatesTitle = [arabicHeading, englishHeading, fallbackHeading, chapter.headingEn, chapter.headingAr].some(
-    (h) => !!h && normalizeHeading(h) === part,
-  );
-  const partLabel = part && !duplicatesTitle ? rawPart : undefined;
-  const partIsArabic = !!partLabel && /[\u0600-\u06FF]/.test(partLabel);
-
+function Entry({ palette, active, onPress, children }: { palette: ReaderPalette; active?: boolean; onPress: () => void; children: React.ReactNode }) {
   return (
-    <View style={styles.chapter}>
-      {index > 0 ? (
-        <View style={styles.chapterBreak} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <View style={[styles.chapterBreakLine, { backgroundColor: palette.line }]} />
-          <Text style={[styles.chapterBreakMark, { color: palette.muted }]}>✦</Text>
-          <View style={[styles.chapterBreakLine, { backgroundColor: palette.line }]} />
-        </View>
-      ) : null}
-      {partLabel ? (
-        <Text style={[styles.chapterEyebrow, { color: palette.muted }, partIsArabic && { fontFamily: "ScheherazadeNew_400Regular", fontSize: 15, letterSpacing: 0 }]}>
-          {partLabel}
-        </Text>
-      ) : null}
-      {arabicHeading ? (
-        <Text
-          accessibilityRole="header"
-          style={[styles.arabicHeading, { color: palette.text, fontSize: settings.arabicSize + 2, lineHeight: Math.round((settings.arabicSize + 2) * 1.9) }]}
-        >
-          {arabicHeading}
-        </Text>
-      ) : null}
-      {englishHeading ? (
-        <Text
-          accessibilityRole="header"
-          style={[
-            styles.englishHeading,
-            {
-              color: showArabic ? palette.secondary : palette.text,
-              fontSize: showArabic ? settings.translationSize + 2 : settings.translationSize + 6,
-              lineHeight: Math.round((showArabic ? settings.translationSize + 2 : settings.translationSize + 6) * 1.35),
-            },
-          ]}
-        >
-          {englishHeading}
-        </Text>
-      ) : null}
-      {fallbackHeading ? (
-        <Text accessibilityRole="header" style={[styles.englishHeading, { color: palette.text, fontSize: settings.translationSize + 6 }]}>
-          {fallbackHeading}
-        </Text>
-      ) : null}
-      <View style={[styles.chapterUnderline, { backgroundColor: palette.line }]} />
-    </View>
-  );
-}
-
-function PassageRow({
-  row,
-  language,
-  settings,
-  palette,
-  bookmarked,
-  highlighted,
-  onPress,
-}: {
-  row: Extract<ReaderRow, { kind: "passage" }>;
-  language: Edition;
-  settings: ReaderSettings;
-  palette: ReturnType<typeof resolvePalette>;
-  bookmarked: boolean;
-  highlighted: boolean;
-  onPress: () => void;
-}) {
-  const view = passageView(row.passage, language, { vowels: settings.vowels, mode: settings.mode });
-  const factor = lineHeightFactor(settings.lineSpacing);
-  const proseArabic = language === "ar";
-  return (
-    <Pressable onPress={onPress} style={[styles.passage, highlighted && { backgroundColor: palette.highlight, borderRadius: 8 }]}>
-      {bookmarked ? <Ionicons name="bookmark" size={14} color={palette.accent} style={styles.bookmarkMark} /> : null}
-      {view.heading ? (
-        <Text style={[styles.subheading, { color: palette.text, fontSize: settings.translationSize + 2 }, proseArabic && styles.arabicSubheading]}>{view.heading}</Text>
-      ) : null}
-      {view.arabic ? (
-        <Text
-          style={{
-            fontFamily: "ScheherazadeNew_400Regular",
-            color: palette.text,
-            fontSize: settings.arabicSize,
-            // Generous line height so vowel marks never touch the line above or below.
-            lineHeight: Math.round(settings.arabicSize * factor),
-            textAlign: "right",
-            writingDirection: "rtl",
-            paddingVertical: 2,
-          }}
-        >
-          {view.item && row.passage.number ? "" : ""}
-          {view.arabic}
-        </Text>
-      ) : null}
-      {view.rows ? (
-        <View style={[styles.table, { borderColor: palette.line }]}>
-          {view.rows.map((cells, i) => (
-            <View key={i} style={[styles.tableRow, { borderBottomColor: palette.line, backgroundColor: i === 0 ? palette.highlight : "transparent" }]}>
-              {cells.map((cell, j) => (
-                <Text key={j} style={{ flex: 1, color: palette.text, fontSize: settings.translationSize, padding: 6, fontWeight: i === 0 ? "700" : "400" }}>
-                  {cell}
-                </Text>
-              ))}
-            </View>
-          ))}
-        </View>
-      ) : view.english ? (
-        <Text
-          style={{
-            fontFamily: "Literata_400Regular",
-            color: view.arabic ? palette.secondary : palette.text,
-            fontSize: view.arabic ? settings.translationSize : Math.max(settings.translationSize, 15),
-            lineHeight: Math.round((view.arabic ? settings.translationSize : Math.max(settings.translationSize, 15)) * (factor - 0.35)),
-            marginTop: view.arabic ? 6 : 0,
-            textAlign: view.signature ? "right" : "left",
-            writingDirection: "ltr",
-          }}
-        >
-          {view.item ? "• " : ""}
-          {view.english}
-        </Text>
-      ) : null}
-      {view.references?.length ? (
-        <Text style={{ color: palette.muted, fontSize: 12, textAlign: "right", marginTop: 2 }}>
-          {view.references.map((r) => r.surah + " " + r.ayah).join(" · ")}
-        </Text>
-      ) : null}
-      {view.notes?.map((note, i) => (
-        <Text key={i} style={{ color: palette.muted, fontSize: 13, lineHeight: 19, marginTop: 4, fontStyle: "italic" }}>
-          {note}
-        </Text>
-      ))}
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!active }} style={({ pressed }) => [styles.entry, { borderColor: palette.line, backgroundColor: active ? palette.highlight : "transparent", opacity: pressed ? 0.6 : 1 }]}>
+      {children}
     </Pressable>
   );
 }
 
-function PositionSlider({ value, max, onChange, color, track }: { value: number; max: number; onChange: (v: number) => void; color: string; track: string }) {
-  const [width, setWidth] = useState(1);
-  const ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
-  const update = (x: number) => {
-    const r = Math.max(0, Math.min(1, x / width));
-    onChange(Math.round(r * max));
-  };
+function SavedPassage({ label, note, fill, chapter, content, palette, onPress }: { label: string; note?: string; fill?: string; chapter?: BookContent["chapters"][number]; content: BookContent; palette: ReaderPalette; onPress: () => void }) {
+  const { language, isRTL } = useSettings();
+  const heading = chapter ? chapterTitle(chapter, content.language, language === "ar") : "";
   return (
-    <View
-      style={styles.slider}
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      onStartShouldSetResponder={() => true}
-      onMoveShouldSetResponder={() => true}
-      onResponderGrant={(e) => update(e.nativeEvent.locationX)}
-      onResponderMove={(e) => update(e.nativeEvent.locationX)}
-      accessibilityRole="adjustable"
-    >
-      <View style={[styles.sliderTrack, { backgroundColor: track }]} />
-      <View style={[styles.sliderFill, { backgroundColor: color, width: `${ratio * 100}%` }]} />
-      <View style={[styles.sliderThumb, { backgroundColor: color, left: Math.max(0, ratio * width - 9) }]} />
+    <Entry palette={palette} onPress={onPress}>
+      {heading ? <Text style={[textStyle("caption", heading), { color: palette.accent }]}>{heading}</Text> : null}
+      <Text style={[textStyle("body", label), { color: palette.text, backgroundColor: fill }]} numberOfLines={3}>
+        {label.replace(/\*/g, "")}
+      </Text>
+      {note ? <Text style={[type.caption, { color: palette.secondary, marginTop: 4, textAlign: isRTL ? "right" : "left" }]}>{note}</Text> : null}
+    </Entry>
+  );
+}
+
+function EmptyLine({ text, palette }: { text: string; palette: ReaderPalette }) {
+  return <Text style={[type.body, { color: palette.muted, textAlign: "center", paddingVertical: 32, paddingHorizontal: 20 }]}>{text}</Text>;
+}
+
+/** After the last passage: what happened, and the one sensible next step. */
+function EndCard({ book, content, palette, excerpt, onRetry }: { book: CatalogBook; content: BookContent; palette: ReaderPalette; excerpt: boolean; onRetry: () => void }) {
+  const { t, language } = useSettings();
+  const { account } = useAuth();
+  const { books } = useLibrary();
+  const router = useRouter();
+  const step = MALIKI_PATH.findIndex((s) => s.bookId === book.id);
+  const next = step >= 0 ? books.find((b) => b.id === MALIKI_PATH[step + 1]?.bookId) : undefined;
+  const sample = content.access === "sample";
+
+  let heading = t("endOfBook");
+  let body: string | undefined = displayTitle(book, language === "ar");
+  let action = { label: t("backToMyBooks"), run: () => router.replace("/my-books") };
+  if (excerpt) {
+    heading = t("endOfExcerpt");
+    body = t("endOfExcerptBody");
+    action = { label: t("retry"), run: onRetry };
+  } else if (sample) {
+    heading = t("endOfSample");
+    body = account ? t("readerNoticeSignedIn", { email: account.email ?? "" }) : t("readerNotice");
+    action = account ? { label: t("bookDetails"), run: () => router.replace({ pathname: "/book/[id]", params: { id: book.id } }) } : { label: t("signInToSee"), run: () => router.replace("/account") };
+  } else if (next) {
+    body = t("nextUp", { title: displayTitle(next, language === "ar") });
+    action = { label: t("openNext"), run: () => router.replace({ pathname: "/book/[id]", params: { id: next.id } }) };
+  }
+  return (
+    <View style={styles.end}>
+      <Text style={[textStyle("title", heading, "center"), { color: palette.text }]}>{heading}</Text>
+      <Text style={[type.body, { color: palette.muted, textAlign: "center" }]}>{body}</Text>
+      <Button label={action.label} onPress={action.run} style={{ marginTop: 14, backgroundColor: palette.accent, borderColor: palette.accent }} />
     </View>
   );
 }
 
-function Sheet({
-  visible,
-  onClose,
-  palette,
-  title,
-  closeLabel,
-  children,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  palette: ReturnType<typeof resolvePalette>;
-  title: string;
-  closeLabel: string;
-  children: React.ReactNode;
-}) {
-  const insets = useSafeAreaInsets();
-  return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={closeLabel} />
-      <View style={[styles.sheet, { backgroundColor: palette.surface, paddingBottom: insets.bottom + 12 }]}>
-        <View style={styles.sheetHeader}>
-          <Text style={{ color: palette.text, fontSize: 17, fontWeight: "700" }}>{title}</Text>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={closeLabel} style={styles.iconBtn}>
-            <Ionicons name="close" size={24} color={palette.text} />
-          </Pressable>
-        </View>
-        <SheetScroll>{children}</SheetScroll>
-      </View>
-    </Modal>
-  );
-}
-
-/** Scroll container for sheet content (lists inside are mapped, so a plain ScrollView is fine). */
-function SheetScroll({ children }: { children: React.ReactNode }) {
-  return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}>
-      {children}
-    </ScrollView>
-  );
-}
-
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  smallButton: { marginTop: 16, borderWidth: 1, borderRadius: 10, paddingHorizontal: 18, paddingVertical: 8 },
-  topBar: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", paddingHorizontal: 6, paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth },
-  topTitle: { flex: 1, fontSize: 16, fontWeight: "600", marginHorizontal: 4 },
-  iconBtn: { padding: 10, minWidth: 44, alignItems: "center" },
-  bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, paddingHorizontal: 12, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth },
-  sliderRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  bottomActions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  slider: { flex: 1, height: 32, justifyContent: "center" },
-  sliderTrack: { height: 4, borderRadius: 2 },
-  sliderFill: { position: "absolute", height: 4, borderRadius: 2, left: 0 },
-  sliderThumb: { position: "absolute", width: 18, height: 18, borderRadius: 9 },
-  banner: { padding: 10, borderRadius: 8 },
-  editionRow: { flexDirection: "row", gap: 8, justifyContent: "center" },
-  editionChip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 6 },
-  chapter: { marginTop: 8, marginBottom: 22, paddingHorizontal: 4 },
-  chapterBreak: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12, marginTop: 36, marginBottom: 34 },
-  chapterBreakLine: { height: StyleSheet.hairlineWidth, width: 56 },
-  chapterBreakMark: { fontSize: 12, lineHeight: 16 },
-  chapterEyebrow: { textAlign: "center", fontSize: 12, lineHeight: 16, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 10, includeFontPadding: false },
-  chapterUnderline: { alignSelf: "center", width: 40, height: StyleSheet.hairlineWidth, marginTop: 16 },
-  arabicHeading: { fontFamily: "ScheherazadeNew_700Bold", textAlign: "center", writingDirection: "rtl" },
-  englishHeading: { fontFamily: "Literata_600SemiBold", textAlign: "center", marginTop: 4 },
-  passage: { paddingVertical: 6, paddingHorizontal: 0 },
-  bookmarkMark: { position: "absolute", right: 0, top: 4 },
-  subheading: { fontWeight: "700", marginBottom: 6 },
-  arabicSubheading: { fontFamily: "ScheherazadeNew_700Bold", textAlign: "right", writingDirection: "rtl", lineHeight: 36 },
-  arabicSmall: { fontFamily: "ScheherazadeNew_400Regular", textAlign: "right", writingDirection: "rtl", fontSize: 18, lineHeight: 32 },
-  table: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 6, marginTop: 4 },
-  tableRow: { flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth },
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
-  sheet: { maxHeight: "78%", borderTopLeftRadius: 18, borderTopRightRadius: 18 },
-  sheetHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 16, paddingRight: 6, paddingTop: 6 },
-  tabsRow: { flexDirection: "row", gap: 18, marginBottom: 6 },
-  tab: { paddingVertical: 8, borderBottomWidth: 2 },
-  listItem: { paddingVertical: 12, paddingHorizontal: 6, borderBottomWidth: StyleSheet.hairlineWidth },
-  searchInput: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, marginBottom: 6 },
+  topBar: { position: "absolute", top: 0, left: 0, right: 0, alignItems: "center", paddingHorizontal: 6, paddingBottom: 2, borderBottomWidth: StyleSheet.hairlineWidth },
+  bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  place: { alignItems: "center", gap: 12 },
+  actions: { justifyContent: "space-around" },
+  barButton: { alignItems: "center", minWidth: 88 },
+  barTouch: { width: 88, height: TOUCH + 8, paddingBottom: 18 },
+  barLabel: { fontSize: 12, lineHeight: 16, marginTop: -20, marginBottom: 4 },
+  entry: { minHeight: TOUCH, justifyContent: "center", paddingVertical: 10, paddingHorizontal: 8, marginHorizontal: -8, borderBottomWidth: StyleSheet.hairlineWidth },
+  search: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, minHeight: 50, fontSize: 16, marginTop: 6, marginBottom: 8 },
+  end: { alignItems: "center", gap: 8, paddingHorizontal: 32 },
 });

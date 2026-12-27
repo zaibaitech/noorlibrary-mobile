@@ -5,8 +5,8 @@
  *   GET /api/mobile/v1/books/:id/content?edition=en|ar&chapter=<chapterId>
  *   GET /api/mobile/v1/me/library               (Authorization: Bearer <Supabase access token>)
  *
- * The API is not deployed yet, so every call degrades gracefully: the catalogue falls back to the live public
- * /api/published-books plus a bundled snapshot, and book text falls back to bundled samples (Akhdari, Risala,
+ * Every call degrades gracefully when the service cannot be reached: the catalogue falls back to the public
+ * /api/published-books plus a bundled snapshot, and book text falls back to bundled openings (Akhdari, Risala,
  * and the free preview of Knowing the Self). No paid text is bundled.
  */
 import type {
@@ -21,11 +21,13 @@ import type {
   Passage,
 } from "./types";
 import builtinCatalog from "../data/builtinCatalog.json";
+import liveCatalog from "../data/liveCatalog.json";
 import publishedCatalog from "../data/publishedCatalog.json";
 import sampleAkhdari from "../data/sampleAkhdari.json";
 import sampleRisala from "../data/sampleRisala.json";
 import sampleKnowingSelfPreview from "../data/sampleKnowingSelfPreview.json";
 import { hasArabic } from "../lib/search";
+import { polishBook } from "../lib/curation";
 
 export const DEFAULT_API_BASE_URL = "https://www.noorlibrary.app";
 
@@ -52,6 +54,26 @@ export class ApiError extends Error {
   }
 }
 
+const TOKEN_TIMEOUT_MS = 8000;
+
+/**
+ * Offline with an expired session, Supabase keeps retrying the refresh for up to 30 seconds. Give up sooner, as a
+ * network error: going on without the token would hand the owner of a paid book the free sample.
+ */
+async function currentToken(): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      tokenProvider(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new ApiError("Sign-in could not be refreshed")), TOKEN_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 type FetchLike = typeof fetch;
 let fetchImpl: FetchLike | null = null;
 /** Tests inject a fake fetch. */
@@ -74,7 +96,7 @@ export async function requestJson(
   const url = base + path + (qs ? "?" + qs : "");
   const headers: Record<string, string> = { Accept: "application/json" };
   if (options.auth) {
-    const token = await tokenProvider();
+    const token = await currentToken();
     if (token) headers.Authorization = "Bearer " + token;
   }
   const doFetch = fetchImpl ?? fetch;
@@ -149,8 +171,9 @@ export function normalizeCatalogBook(raw: unknown, base = apiBaseUrl()): Catalog
 
   const subjectsRaw = pick("subjects");
   const status = str(pick("status"));
+  const sections = pick("totalChapters") ?? pick("chapterCount") ?? pick("sectionCount");
 
-  return {
+  return polishBook({
     id,
     title: str(pick("title")) ?? id,
     titleAr: str(pick("titleAr")) ?? str(pick("title_ar")),
@@ -170,7 +193,8 @@ export function normalizeCatalogBook(raw: unknown, base = apiBaseUrl()): Catalog
     source: id.startsWith("pub-") ? "published" : "builtin",
     publishedAt: str(pick("publishedAt")) ?? str(pick("published_at")) ?? str(pick("createdAt")),
     featured: bool(pick("featured")),
-  };
+    sections: typeof sections === "number" && sections > 0 ? sections : undefined,
+  });
 }
 
 export function normalizeCatalog(raw: unknown, base = apiBaseUrl()): CatalogBook[] {
@@ -318,8 +342,10 @@ export function normalizeLibrary(raw: unknown, base = apiBaseUrl()): LibraryEntr
 
 /* ------------------------------------------------------------------ fallbacks */
 
+/** The catalogue inside the app: the last `npm run refresh-catalog`, or the hand-kept lists if that never ran. */
 export function bundledCatalog(): CatalogBook[] {
-  return [...(builtinCatalog as CatalogBook[]), ...(publishedCatalog as CatalogBook[])];
+  if (liveCatalog.length) return normalizeCatalog(liveCatalog);
+  return [...(builtinCatalog as CatalogBook[]), ...(publishedCatalog as CatalogBook[])].map(polishBook);
 }
 
 const bundledSamples: Record<string, unknown> = {
@@ -344,12 +370,13 @@ export async function fetchCatalog(options: { baseUrl?: string } = {}): Promise<
     try {
       const books = normalizeCatalog(await requestJson(path, { auth: true, baseUrl: options.baseUrl }), options.baseUrl);
       if (books.length) return { books, source: "api" };
-    } catch {
-      // try the next spelling / fallback
+    } catch (error) {
+      // Try the other spelling only when this one does not exist; otherwise go straight to the fallback.
+      if (!(error instanceof ApiError) || error.status !== 404) break;
     }
   }
   // Fallback: bundled built-in shelf + the live public published-books list (or its bundled snapshot).
-  const builtin = builtinCatalog as CatalogBook[];
+  const builtin = (builtinCatalog as CatalogBook[]).map(polishBook);
   try {
     const published = normalizeCatalog(await requestJson("/api/published-books", { baseUrl: options.baseUrl }), options.baseUrl);
     if (published.length) return { books: [...builtin, ...published], source: "fallback", note: "mobile-api-unavailable" };
@@ -379,15 +406,15 @@ export async function fetchBook(id: string, options: { baseUrl?: string } = {}):
   return { book: found, source: "fallback" };
 }
 
-export type ContentResult =
-  | { ok: true; content: BookContent; source: DataSource }
-  | { ok: false; reason: "unavailable" | "signin-required" | "not-found"; message: string };
+export type ContentFailure = "offline" | "unavailable" | "signin-required";
+export type ContentResult = { ok: true; content: BookContent; source: DataSource } | { ok: false; reason: ContentFailure };
 
 export async function fetchBookContent(
   id: string,
   options: { edition?: Edition; chapter?: string; baseUrl?: string } = {},
 ): Promise<ContentResult> {
   const edition = options.edition ?? "en";
+  let reason: ContentFailure = "unavailable";
   try {
     const raw = await requestJson("/api/mobile/v1/books/" + encodeURIComponent(id) + "/content", {
       auth: true,
@@ -397,25 +424,43 @@ export async function fetchBookContent(
     const content = normalizeContent(raw, id, edition);
     if (content) return { ok: true, content, source: "api" };
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) {
-      const bundled = bundledContent(id, edition);
-      if (bundled && bundled.access === "full") return { ok: true, content: bundled, source: "fallback" };
-      return { ok: false, reason: "signin-required", message: "Sign in to read this book." };
-    }
+    const status = error instanceof ApiError ? error.status : undefined;
+    if (status === 401 || status === 403) reason = "signin-required";
+    else if (status === undefined) reason = "offline";
   }
   const bundled = bundledContent(id, edition);
-  if (bundled) return { ok: true, content: bundled, source: "fallback" };
-  return {
-    ok: false,
-    reason: "unavailable",
-    message: "This book's text is not available in the app yet. It will appear once the Noor Library mobile service is live.",
-  };
+  if (bundled && (reason !== "signin-required" || bundled.access === "full")) return { ok: true, content: bundled, source: "fallback" };
+  return { ok: false, reason };
+}
+
+/** True when the content holds every chapter the service says the book has. */
+export function isCompleteContent(content: BookContent): boolean {
+  return content.access === "full" && !content.bundled && content.chapters.length > 0 && (content.totalChapters ?? 0) <= content.chapters.length;
+}
+
+/**
+ * The whole text of an edition, for keeping on the device. When the service answers with only part of the book,
+ * the missing chapters are fetched one by one, using the chapter list from the book details.
+ */
+export async function fetchFullContent(id: string, edition: Edition, options: { baseUrl?: string } = {}): Promise<ContentResult> {
+  const first = await fetchBookContent(id, { ...options, edition });
+  if (!first.ok || first.source !== "api" || first.content.access !== "full" || isCompleteContent(first.content)) return first;
+  const { book } = await fetchBook(id, options);
+  if (!book?.chapters?.length) return first;
+  const have = new Map(first.content.chapters.map((c) => [c.id, c]));
+  for (const { id: chapter } of book.chapters) {
+    if (have.has(chapter)) continue;
+    const part = await fetchBookContent(id, { ...options, edition, chapter });
+    if (!part.ok || part.source !== "api") return first;
+    for (const c of part.content.chapters) have.set(c.id, c);
+  }
+  const chapters = book.chapters.flatMap((c) => have.get(c.id) ?? []);
+  return { ...first, content: { ...first.content, chapters } };
 }
 
 export async function fetchMyLibrary(options: { baseUrl?: string } = {}): Promise<{ entries: LibraryEntry[]; source: DataSource; signedIn: boolean; error?: string }> {
-  const token = await tokenProvider();
-  if (!token) return { entries: [], source: "api", signedIn: false };
   try {
+    if (!(await currentToken())) return { entries: [], source: "api", signedIn: false };
     const raw = await requestJson("/api/mobile/v1/me/library", { auth: true, baseUrl: options.baseUrl });
     return { entries: normalizeLibrary(raw, options.baseUrl), source: "api", signedIn: true };
   } catch (error) {

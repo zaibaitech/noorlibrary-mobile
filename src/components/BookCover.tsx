@@ -1,51 +1,81 @@
 import React, { useState } from "react";
-import { Image, Platform, StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
+import { Image } from "expo-image";
 import type { CatalogBook } from "../api/types";
-import { brand } from "../theme/colors";
+import { coverTone } from "../theme/colors";
+import { fonts } from "../theme/type";
 import { hasArabic } from "../lib/search";
 
-export function BookCover({
-  book,
-  width = 110,
-  preferArabic = false,
-  elevated = false,
-}: {
-  book: Pick<CatalogBook, "title" | "titleAr" | "coverUrl" | "author">;
-  width?: number;
-  preferArabic?: boolean;
-  elevated?: boolean;
-}) {
-  const [failed, setFailed] = useState(false);
+type CoverBook = Pick<CatalogBook, "title" | "titleAr" | "coverUrl" | "author"> & { authorAr?: string };
+
+/**
+ * A 2:3 book cover. The typographic cover is always drawn first and the artwork fades in over it, so a shelf is
+ * never blank: not while loading, not offline, not when an image is missing. Artwork is cached on disk.
+ */
+export function BookCover({ book, width = 110, preferArabic = false }: { book: CoverBook; width?: number; preferArabic?: boolean }) {
+  const [loaded, setLoaded] = useState<string | null>(null);
   const height = Math.round(width * 1.5);
-  const shadow = elevated ? styles.shadow : null;
-  if (book.coverUrl && !failed) {
-    return <Image source={{ uri: book.coverUrl }} style={[styles.cover, shadow, { width, height }]} onError={() => setFailed(true)} accessibilityLabel={book.title} />;
-  }
   const title = preferArabic && book.titleAr ? book.titleAr : book.title;
+  const author = preferArabic && book.authorAr ? book.authorAr : book.author;
+  const arabic = hasArabic(title);
+  const size = Math.max(8, width * (arabic ? 0.135 : title.length > 40 ? 0.092 : 0.11));
+  const corner = Math.max(3, Math.round(width * 0.035));
+
   return (
-    <View style={[styles.cover, styles.fallback, shadow, { width, height }]}>
-      <Text style={[styles.fallbackTitle, hasArabic(title) && styles.arabic]} numberOfLines={5}>
-        {title}
-      </Text>
-      <View style={styles.rule} />
-      <Text style={styles.fallbackAuthor} numberOfLines={2}>
-        {book.author}
-      </Text>
+    <View style={[styles.shadow, { width, height, borderRadius: corner, backgroundColor: coverTone(book.title) }]}>
+      <View style={[StyleSheet.absoluteFill, { borderRadius: corner, overflow: "hidden" }]}>
+        {loaded === book.coverUrl && loaded ? null : (
+          <View style={[styles.cloth, { padding: width * 0.06 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <View style={[styles.frame, { padding: width * 0.05 }]}>
+              <View style={styles.clothTitle}>
+                <Text
+                  allowFontScaling={false}
+                  numberOfLines={5}
+                  style={{ color: "#f6ead0", textAlign: "center", fontFamily: arabic ? fonts.arabicBold : fonts.serifBold, fontSize: size, lineHeight: size * (arabic ? 1.6 : 1.28) }}
+                >
+                  {title}
+                </Text>
+              </View>
+              <View style={[styles.star, { width: width * 0.05, height: width * 0.05 }]} />
+              <Text
+                allowFontScaling={false}
+                numberOfLines={2}
+                style={{ color: "#dfc389", textAlign: "center", fontFamily: hasArabic(author) ? fonts.arabic : fonts.serif, fontSize: Math.max(7, width * 0.07), lineHeight: Math.max(10, width * (hasArabic(author) ? 0.12 : 0.095)) }}
+              >
+                {author}
+              </Text>
+            </View>
+          </View>
+        )}
+        {book.coverUrl ? (
+          <Image
+            source={book.coverUrl}
+            recyclingKey={book.coverUrl}
+            cachePolicy="memory-disk"
+            transition={180}
+            contentFit="cover"
+            style={StyleSheet.absoluteFill}
+            onLoad={() => setLoaded(book.coverUrl ?? null)}
+            accessible={false}
+          />
+        ) : null}
+        {/* The crease beside the spine. */}
+        <View style={[styles.spine, { left: width * 0.035, width: Math.max(1, width * 0.012) }]} />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  cover: { borderRadius: 6, backgroundColor: brand.green },
   shadow: {
     ...Platform.select({
-      android: { elevation: 4 },
-      default: { shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
+      android: { elevation: 5 },
+      default: { shadowColor: "#1a1408", shadowOpacity: 0.24, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
     }),
   },
-  fallback: { padding: 10, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: brand.gold },
-  fallbackTitle: { color: "#f4e7c8", fontSize: 13, textAlign: "center", fontWeight: "600" },
-  arabic: { fontFamily: "ScheherazadeNew_700Bold", fontSize: 17, lineHeight: 28 },
-  rule: { height: 1, width: "50%", backgroundColor: brand.gold, marginVertical: 8 },
-  fallbackAuthor: { color: brand.gold, fontSize: 10, textAlign: "center" },
+  cloth: { flex: 1 },
+  frame: { flex: 1, borderWidth: 1, borderColor: "rgba(223,195,137,0.55)", alignItems: "center" },
+  clothTitle: { flex: 1, justifyContent: "center" },
+  star: { backgroundColor: "#dfc389", transform: [{ rotate: "45deg" }], marginVertical: 6 },
+  spine: { position: "absolute", top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.16)" },
 });

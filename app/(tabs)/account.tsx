@@ -1,14 +1,113 @@
 import React, { useState } from "react";
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Linking, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import Constants from "expo-constants";
+import { useRouter } from "expo-router";
+import { Segmented } from "../../src/components/Chips";
+import { Button, ListRow, ScreenHeader, Sheet } from "../../src/components/ui";
+import { formatDate } from "../../src/components/StaleNotice";
+import { PRIVACY_URL } from "../../src/lib/links";
 import { useAuth, useSettings } from "../../src/state/AppProviders";
+import { useLibrary } from "../../src/state/LibraryProvider";
+import { formatBytes } from "../../src/storage/downloads";
+import { GUTTER, radius } from "../../src/theme/layout";
+import { textStyle, type } from "../../src/theme/type";
 import { useAppTheme } from "../../src/theme/useAppTheme";
-import { ChipRow } from "../../src/components/Chips";
-import { ReaderSettingsControls } from "../../src/components/ReaderSettingsControls";
-
-const PRIVACY_URL = "https://www.noorlibrary.app/privacy";
 
 export default function AccountScreen() {
-  const { t, language, setLanguage, isRTL, readerDefaults, setReaderDefaults } = useSettings();
+  const { t, language, setLanguage, appearance, setAppearance, isRTL } = useSettings();
+  const theme = useAppTheme();
+  const router = useRouter();
+  const { account, configured, signOut } = useAuth();
+  const { entries, saved, remove, staleSince } = useLibrary();
+  const [sheet, setSheet] = useState<null | "signOut" | "downloads" | "delete">(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const align = { textAlign: isRTL ? "right" : "left" } as const;
+  const bytes = saved.reduce((sum, b) => sum + b.bytes, 0);
+  const downloads = new Set(saved.map((b) => b.bookId)).size;
+  const close = () => {
+    setSheet(null);
+    setError(false);
+  };
+
+  return (
+    <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      <ScreenHeader title={t("tabAccount")} />
+
+      {account ? (
+        <Card>
+          <Text style={[type.caption, { color: theme.muted }, align]}>{t("signedInAs")}</Text>
+          <Text style={[type.label, { color: theme.text, fontSize: 17, lineHeight: 24 }, align]}>{account.email}</Text>
+          <Text style={[type.caption, { color: theme.muted, marginTop: 4 }, align]}>{t(entries.length === 1 ? "booksOnAccountOne" : "booksOnAccount", { n: entries.length })}</Text>
+        </Card>
+      ) : (
+        <SignInCard configured={configured} />
+      )}
+
+      <Group title={t("appSettings")}>
+        <Text style={[styles.setting, { color: theme.text }, align]}>{t("language")}</Text>
+        <Segmented value={language} onChange={setLanguage} options={[{ value: "en", label: "English" }, { value: "ar", label: "العربية" }]} />
+        <Text style={[styles.setting, { color: theme.text, marginTop: 16 }, align]}>{t("appearance")}</Text>
+        <Segmented value={appearance} onChange={setAppearance} options={[{ value: "system", label: t("themeSystem") }, { value: "light", label: t("themeLight") }, { value: "dark", label: t("themeDark") }]} />
+        <View style={{ height: 8 }} />
+        <ListRow icon="text-outline" label={t("readerDefaults")} chevron onPress={() => router.push("/reading-settings")} />
+        <ListRow
+          icon="arrow-down-circle-outline"
+          label={t("downloads")}
+          detail={downloads ? t(downloads === 1 ? "downloadsDetailOne" : "downloadsDetail", { n: downloads, size: formatBytes(bytes) }) : t("downloadedEmpty")}
+          chevron={downloads > 0}
+          onPress={downloads ? () => setSheet("downloads") : undefined}
+        />
+      </Group>
+
+      <Group title={t("about")}>
+        <ListRow icon="shield-checkmark-outline" label={t("privacy")} chevron onPress={() => void Linking.openURL(PRIVACY_URL)} />
+        {account ? <ListRow icon="log-out-outline" label={t("signOut")} onPress={() => setSheet("signOut")} /> : null}
+        <ListRow icon="trash-outline" label={t("deleteAccount")} danger onPress={() => setSheet("delete")} />
+      </Group>
+
+      <Text style={[type.caption, { color: theme.muted, textAlign: "center", marginTop: 24 }]}>
+        {t("appName")} {Constants.expoConfig?.version ?? ""}
+        {staleSince && staleSince !== "bundled" ? ` · ${t("lastUpdated", { date: formatDate(staleSince, language) })}` : ""}
+      </Text>
+
+      <Sheet visible={sheet === "signOut"} onClose={close} title={t("signOut")}>
+        <Text style={[type.body, { color: theme.muted, marginBottom: 18 }, align]}>{t("signOutBody")}</Text>
+        {error ? <Text style={[type.caption, { color: theme.danger, marginBottom: 10 }, align]}>{t("signOutFailed")}</Text> : null}
+        <Button
+          kind="danger"
+          label={t("signOut")}
+          busy={busy}
+          onPress={async () => {
+            setBusy(true);
+            const result = await signOut();
+            setBusy(false);
+            if (result.error) setError(true);
+            else close();
+          }}
+        />
+      </Sheet>
+      <Sheet visible={sheet === "downloads"} onClose={close} title={t("downloads")}>
+        <Text style={[type.body, { color: theme.muted, marginBottom: 18 }, align]}>{t("removeAllBody", { size: formatBytes(bytes) })}</Text>
+        <Button
+          kind="danger"
+          label={t("removeAll")}
+          onPress={() => {
+            void remove("all");
+            close();
+          }}
+        />
+      </Sheet>
+      <Sheet visible={sheet === "delete"} onClose={close} title={t("deleteAccountTitle")}>
+        <Text style={[type.body, { color: theme.muted, marginBottom: 18 }, align]}>{t("deleteAccountBody")}</Text>
+        <Button kind="outline" label={t("openPrivacy")} onPress={() => void Linking.openURL(PRIVACY_URL)} />
+      </Sheet>
+    </ScrollView>
+  );
+}
+
+function SignInCard({ configured }: { configured: boolean }) {
+  const { t, isRTL } = useSettings();
   const theme = useAppTheme();
   const auth = useAuth();
   const [email, setEmail] = useState("");
@@ -16,158 +115,109 @@ export default function AccountScreen() {
   const [step, setStep] = useState<"email" | "code">("email");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [showDelete, setShowDelete] = useState(false);
+  const align = { textAlign: isRTL ? "right" : "left" } as const;
+  const field = [styles.input, { borderColor: theme.line, color: theme.text, backgroundColor: theme.background }];
 
-  const align = isRTL ? styles.rtl : null;
-
-  async function sendCode() {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setMessage(t("invalidEmail"));
-      return;
-    }
+  async function run(action: () => Promise<{ error?: string }>, done: () => void) {
     setBusy(true);
     setMessage(null);
-    const { error } = await auth.sendCode(email);
+    const { error } = await action();
     setBusy(false);
     if (error) setMessage(error);
-    else setStep("code");
+    else done();
   }
+  const sendCode = () =>
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? run(() => auth.sendCode(email), () => setStep("code")) : setMessage(t("invalidEmail"));
+  // On success the account appears and this card goes away.
+  const verify = () => (/^\d{6}$/.test(code) ? run(() => auth.verifyCode(email, code), () => {}) : setMessage(t("invalidCode")));
 
-  async function verify() {
-    if (!/^\d{6}$/.test(code.trim())) {
-      setMessage(t("invalidCode"));
-      return;
-    }
-    setBusy(true);
-    setMessage(null);
-    const { error } = await auth.verifyCode(email, code);
-    setBusy(false);
-    if (error) setMessage(error);
-    else {
-      setStep("email");
-      setCode("");
-    }
+  if (!configured) {
+    return (
+      <Card>
+        <Text style={[type.body, { color: theme.muted }, align]}>{t("signInNotConfigured")}</Text>
+      </Card>
+    );
   }
-
   return (
-    <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-        {auth.session ? (
-          <>
-            <Text style={[{ color: theme.muted, fontSize: 13 }, align]}>{t("signedInAs")}</Text>
-            <Text style={[styles.email, { color: theme.text }, align]}>{auth.email}</Text>
-            <Pressable onPress={() => auth.signOut()} style={[styles.buttonOutline, { borderColor: theme.accent }]} accessibilityRole="button">
-              <Text style={{ color: theme.accent, fontWeight: "700" }}>{t("signOut")}</Text>
-            </Pressable>
-          </>
-        ) : !auth.configured ? (
-          <Text style={[{ color: theme.muted }, align]}>{t("signInNotConfigured")}</Text>
-        ) : (
-          <>
-            <Text style={[styles.heading, { color: theme.text }, align]}>{t("signInTitle")}</Text>
-            <Text style={[{ color: theme.muted, marginTop: 6, lineHeight: 20 }, align]}>{t("signInHelp")}</Text>
-            {step === "email" ? (
-              <>
-                <TextInput
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder={t("emailPlaceholder")}
-                  placeholderTextColor={theme.muted}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoComplete="email"
-                  textContentType="emailAddress"
-                  style={[styles.input, { borderColor: theme.line, color: theme.text, backgroundColor: theme.background }]}
-                />
-                <Pressable onPress={sendCode} disabled={busy} style={[styles.button, { backgroundColor: theme.accent }]} accessibilityRole="button">
-                  {busy ? <ActivityIndicator color={theme.accentText} /> : <Text style={[styles.buttonText, { color: theme.accentText }]}>{t("sendCode")}</Text>}
-                </Pressable>
-              </>
-            ) : (
-              <>
-                <Text style={[{ color: theme.text, marginTop: 12 }, align]}>
-                  {t("codeSent")} {email.trim()}
-                </Text>
-                <TextInput
-                  value={code}
-                  onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))}
-                  placeholder={t("codePlaceholder")}
-                  placeholderTextColor={theme.muted}
-                  keyboardType="number-pad"
-                  autoComplete="one-time-code"
-                  textContentType="oneTimeCode"
-                  maxLength={6}
-                  style={[styles.input, styles.code, { borderColor: theme.line, color: theme.text, backgroundColor: theme.background }]}
-                />
-                <Pressable onPress={verify} disabled={busy} style={[styles.button, { backgroundColor: theme.accent }]} accessibilityRole="button">
-                  {busy ? <ActivityIndicator color={theme.accentText} /> : <Text style={[styles.buttonText, { color: theme.accentText }]}>{t("verifyCode")}</Text>}
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    setStep("email");
-                    setCode("");
-                    setMessage(null);
-                  }}
-                  style={{ marginTop: 12, alignItems: "center" }}
-                >
-                  <Text style={{ color: theme.accent }}>{t("changeEmail")}</Text>
-                </Pressable>
-              </>
-            )}
-            {message ? <Text style={[styles.error, align]}>{message}</Text> : null}
-          </>
-        )}
-      </View>
+    <Card>
+      <Text style={[textStyle("heading", t("signInTitle")), { color: theme.text }]} accessibilityRole="header">
+        {t("signInTitle")}
+      </Text>
+      <Text style={[type.body, { color: theme.muted, marginTop: 4 }, align]}>{step === "email" ? t("signInHelp") : `${t("codeSent")} ${email.trim()}`}</Text>
+      {step === "email" ? (
+        <>
+          <TextInput
+            value={email}
+            onChangeText={setEmail}
+            onSubmitEditing={() => void sendCode()}
+            placeholder={t("emailPlaceholder")}
+            placeholderTextColor={theme.muted}
+            accessibilityLabel={t("email")}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            textContentType="emailAddress"
+            style={field}
+          />
+          <Button label={t("sendCode")} busy={busy} onPress={() => void sendCode()} />
+        </>
+      ) : (
+        <>
+          <TextInput
+            value={code}
+            onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))}
+            onSubmitEditing={() => void verify()}
+            placeholder={t("codePlaceholder")}
+            placeholderTextColor={theme.muted}
+            accessibilityLabel={t("codePlaceholder")}
+            keyboardType="number-pad"
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+            style={[field, code ? styles.code : { textAlign: "center" }]}
+          />
+          <Button label={t("verifyCode")} busy={busy} onPress={() => void verify()} />
+          <ListRow
+            icon="mail-outline"
+            label={t("changeEmail")}
+            color={theme.accent}
+            onPress={() => {
+              setStep("email");
+              setCode("");
+              setMessage(null);
+            }}
+          />
+        </>
+      )}
+      {message ? (
+        <Text style={[type.caption, { color: theme.danger, marginTop: 10 }, align]} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
+    </Card>
+  );
+}
 
-      <Text style={[styles.sectionTitle, { color: theme.text }, align]}>{t("language")}</Text>
-      <ChipRow
-        value={language}
-        onChange={setLanguage}
-        options={[
-          { value: "en", label: "English" },
-          { value: "ar", label: "العربية" },
-        ]}
-      />
+function Card({ children }: { children: React.ReactNode }) {
+  const theme = useAppTheme();
+  return <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.line }]}>{children}</View>;
+}
 
-      <Text style={[styles.sectionTitle, { color: theme.text }, align]}>{t("readerDefaults")}</Text>
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-        <ReaderSettingsControls settings={readerDefaults} onChange={setReaderDefaults} textColor={theme.text} mutedColor={theme.muted} accent={theme.accent} line={theme.line} surface={theme.background} />
-      </View>
-
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-        <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} accessibilityRole="link" style={styles.linkRow}>
-          <Text style={[{ color: theme.accent, fontSize: 15, fontWeight: "600" }, align]}>{t("privacy")}</Text>
-        </Pressable>
-        <View style={[styles.divider, { backgroundColor: theme.line }]} />
-        <Pressable onPress={() => setShowDelete((v) => !v)} accessibilityRole="button" style={styles.linkRow}>
-          <Text style={[{ color: theme.text, fontSize: 15, fontWeight: "600" }, align]}>{t("deleteAccount")}</Text>
-        </Pressable>
-        {showDelete ? (
-          <View style={{ marginTop: 8 }}>
-            <Text style={[styles.heading, { color: theme.text, fontSize: 16 }, align]}>{t("deleteAccountTitle")}</Text>
-            <Text style={[{ color: theme.muted, marginTop: 6, lineHeight: 20 }, align]}>{t("deleteAccountBody")}</Text>
-            <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} style={[styles.buttonOutline, { borderColor: theme.accent }]} accessibilityRole="link">
-              <Text style={{ color: theme.accent, fontWeight: "700" }}>{t("openPrivacy")}</Text>
-            </Pressable>
-          </View>
-        ) : null}
-      </View>
-    </ScrollView>
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  const theme = useAppTheme();
+  const { isRTL } = useSettings();
+  return (
+    <View style={{ marginTop: 26 }}>
+      <Text style={[textStyle("heading", title, undefined, isRTL), { color: theme.text, marginHorizontal: GUTTER, marginBottom: -4 }]} accessibilityRole="header">
+        {title}
+      </Text>
+      <Card>{children}</Card>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { marginHorizontal: 16, marginTop: 16, padding: 16, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
-  heading: { fontSize: 18, fontWeight: "700" },
-  email: { fontSize: 17, fontWeight: "600", marginTop: 4 },
-  rtl: { textAlign: "right", writingDirection: "rtl" },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, marginTop: 14 },
-  code: { letterSpacing: 6, textAlign: "center", fontSize: 22 },
-  button: { marginTop: 12, borderRadius: 10, paddingVertical: 12, alignItems: "center" },
-  buttonText: { fontWeight: "700", fontSize: 15 },
-  buttonOutline: { marginTop: 14, borderRadius: 10, paddingVertical: 10, alignItems: "center", borderWidth: 1 },
-  error: { color: "#a33b2a", marginTop: 10 },
-  sectionTitle: { fontSize: 17, fontWeight: "700", marginTop: 22, marginHorizontal: 16 },
-  linkRow: { paddingVertical: 8 },
-  divider: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
+  card: { marginHorizontal: GUTTER, marginTop: 14, padding: 16, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
+  setting: { ...type.label, marginBottom: 8 },
+  input: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 14, minHeight: 52, fontSize: 16, marginTop: 14, marginBottom: 12 },
+  code: { letterSpacing: 8, textAlign: "center", fontSize: 24 },
 });

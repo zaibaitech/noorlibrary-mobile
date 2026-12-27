@@ -2,7 +2,11 @@
 
 Native bookstore and e-reader for [noorlibrary.app](https://www.noorlibrary.app), built with **Expo SDK 54**, **React Native 0.81**, **Expo Router 6** and **TypeScript**, matching the setup of `zaibaitech/asrar-mobile` (Expo owner `@zaibaitech`).
 
-Phase 1 foundation: 4 tabs (Home, Library, My Books, Account), book details with a free sample, a native full-screen reader, and email-code sign-in. There are **no purchases in the app** (reader-app model): paid books bought on a Noor Library account appear in My Books after signing in.
+Four tabs (Home, My Books, Browse, Account), book and author pages, a native reader and email-code sign-in. There are **no purchases in the app** (reader-app model): paid books bought on a Noor Library account appear in My Books after signing in.
+
+- **Offline:** opening a book keeps its text on the device; books can also be downloaded ahead of time. Paid copies are tied to the account and removed on sign-out. The last catalogue and library are kept too.
+- **Reader:** page-turn or scroll layout, highlights, notes, bookmarks, search, time left in the chapter. Arabic books turn right to left.
+- **Not synced yet:** reading place, bookmarks and notes stay on the device. Syncing needs a Mobile API endpoint.
 
 ## Requirements
 
@@ -47,7 +51,13 @@ The client (`src/api/mobileApi.ts`) calls:
 - `GET /api/mobile/v1/books/:id/content?edition=en|ar&chapter=<chapterId>`
 - `GET /api/mobile/v1/me/library` with `Authorization: Bearer <Supabase access token>`
 
-Until that API is deployed, the catalogue falls back to the public `/api/published-books` list plus a bundled snapshot, and the reader opens bundled samples: Mukhtasar al-Akhdari (first chapters, with the library translation), Al-Risala (opening chapters) and the free preview of Knowing the Self. No paid full text is bundled. The server remains the authority on ownership.
+When the service cannot be reached, the app shows the last catalogue it saw, or the one bundled with it. Without a saved copy of a book, the reader can open bundled extracts: the first chapters of Mukhtasar al-Akhdari and Al-Risala, and the free preview of Knowing the Self. No paid full text is bundled. The server remains the authority on ownership.
+
+Before every release, refresh the bundled catalogue from the live one:
+
+```bash
+npm run refresh-catalog
+```
 
 ## Internal Android APK (EAS preview)
 
@@ -66,12 +76,16 @@ The first EAS build links the project and writes `extra.eas.projectId` into `app
 
 ```
 app/                 Expo Router screens
-  (tabs)/            Home, Library, My Books, Account
+  (tabs)/            Home, My Books, Browse, Account
   book/[id].tsx      Book details
+  author/[id].tsx    Author page
   reader/[id].tsx    Native reader
 src/api/             Mobile API client and types
-src/lib/             Search folding, access rules, reader model, reader settings
-src/storage/         Local progress, bookmarks, preferences (AsyncStorage)
+src/reader/          Paged and scrolling readers, passage rendering, highlight sheet
+src/state/           Settings, sign-in, and the shared catalogue / library / downloads
+src/theme/           Colours, type scale, layout
+src/lib/             Search, access rules, page breaking, author names and the reading path (curation.ts)
+src/storage/         Progress, bookmarks, notes, preferences (AsyncStorage); book text (files)
 src/auth/            Supabase session storage (expo-secure-store, chunked)
 __tests__/           Jest tests
 ```

@@ -2,7 +2,7 @@
 
 export type Edition = "en" | "ar";
 
-export type SubjectId = "foundations" | "purification" | "prayer" | "creed" | "manners" | "fiqh" | "self";
+export type SubjectId = "foundations" | "purification" | "prayer" | "creed" | "manners" | "fiqh" | "self" | "quran" | "hadith" | "society";
 
 export type CatalogBook = {
   id: string;
@@ -11,6 +11,10 @@ export type CatalogBook = {
   subtitle?: string;
   author: string;
   authorAr?: string;
+  /** Stable id for the author page; see src/lib/curation.ts. */
+  authorId?: string;
+  /** Number of sections, when known. */
+  sections?: number;
   summary?: string;
   description?: string;
   descriptionAr?: string;

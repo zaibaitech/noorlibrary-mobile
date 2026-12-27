@@ -1,0 +1,321 @@
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
+import { pageForAnchor, paginate, type Page, type RowMeasure } from "../lib/paginate";
+import { chapterTitle } from "../lib/readerModel";
+import { passageMinutes } from "../lib/readingTime";
+import { useSettings } from "../state/AppProviders";
+import { rowDir } from "../theme/layout";
+import { ChapterHeading, PassageContent } from "./Passage";
+import { MARGIN, MAX_COLUMN, turnsRtl, type ReaderHandle, type ReaderViewProps } from "./types";
+
+/** A point in the text. Kept as passage + fraction, so it survives any change of text size or screen. */
+type Anchor = { row: number; fraction: number } | "first" | "last";
+type Place = { chapter: number; anchor: Anchor };
+
+const HEADER = 34;
+const FOOTER = 34;
+/** Passages measured per step; small enough to keep page turns smooth while a long chapter is still measuring. */
+const BATCH = 16;
+
+export const PagedReader = forwardRef<ReaderHandle, ReaderViewProps>(function PagedReader(props, ref) {
+  const { chapters, start, settings, content } = props;
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const place = useRef<Place | null>(null);
+  const inner = useRef<{ go: (place: Place) => void }>(null);
+
+  const placeOf = useCallback(
+    (chapter: number, unitId?: string, fraction = 0): Place => {
+      const row = unitId ? chapters[chapter]?.findIndex((r) => r.kind === "passage" && r.passage.id === unitId) ?? -1 : -1;
+      return { chapter, anchor: row > 0 ? { row, fraction } : "first" };
+    },
+    [chapters],
+  );
+  if (!place.current) place.current = placeOf(start.chapterIndex, start.unitId, start.fraction);
+  useImperativeHandle(ref, () => ({ goTo: (chapter, unitId) => inner.current?.go(placeOf(chapter, unitId)) }), [placeOf]);
+
+  // Anything that moves a line break starts a fresh set of pages, at the same place in the text.
+  const { arabicSize, translationSize, lineSpacing, mode, vowels } = settings;
+  const layoutKey = [size?.width, size?.height, arabicSize, translationSize, lineSpacing, mode, vowels, content.edition].join("|");
+
+  return (
+    <View
+      style={{ flex: 1, overflow: "hidden" }}
+      onLayout={(e) => {
+        const { width, height } = e.nativeEvent.layout;
+        setSize((s) => (s && s.width === width && s.height === height ? s : { width, height }));
+      }}
+    >
+      {size ? <Pages key={layoutKey} ref={inner} {...props} size={size} place={place} /> : null}
+    </View>
+  );
+});
+
+type PagesProps = ReaderViewProps & { size: { width: number; height: number }; place: React.RefObject<Place | null> };
+type Spot = { chapter: number; page: number };
+
+const Pages = forwardRef<{ go: (place: Place) => void }, PagesProps>(function Pages(props, ref) {
+  const { content, chapters, settings, palette, arabicUi, size, insets, onPosition, onTap, badge, place: saved } = props;
+  const { t, isRTL } = useSettings();
+  const direction = turnsRtl(content.language) ? -1 : 1;
+  const column = Math.min(MAX_COLUMN, size.width - MARGIN * 2);
+  const pageHeight = Math.max(120, size.height - insets.top - insets.bottom - HEADER - FOOTER);
+
+  const [place, setPlace] = useState<Place>(saved.current!);
+  const [slot, setSlot] = useState(0);
+  const [measured, setMeasured] = useState<Record<number, RowMeasure[]>>({});
+  const x = useRef(new Animated.Value(0)).current;
+
+  // A passage on screen that is not as tall as it was when measured (a font that arrived late, say) would be cut
+  // in the wrong places. Throw the measurements away and break the pages again.
+  const [round, setRound] = useState(0);
+  const retries = useRef(0);
+  const verify = (chapter: number, row: number) => (now: RowMeasure) => {
+    const then = measured[chapter]?.[row];
+    if (!then || Math.abs(then.height - now.height) <= 1.5 || retries.current >= 3) return;
+    retries.current++;
+    setPlace(saved.current!);
+    cache.current.clear();
+    setMeasured({});
+    setRound(retries.current);
+  };
+
+  /* ---- pages of a chapter, as far as it has been measured */
+  const cache = useRef(new Map<number, { count: number; pages: Page[]; complete: boolean }>());
+  const pagesOf = useCallback(
+    (chapter: number) => {
+      const rows = measured[chapter] ?? [];
+      const hit = cache.current.get(chapter);
+      if (hit && hit.count === rows.length) return hit;
+      const complete = rows.length === chapters[chapter]?.length;
+      const all = paginate(rows, pageHeight);
+      // The last page of a half-measured chapter may still grow.
+      const entry = { count: rows.length, pages: complete ? all : all.slice(0, -1), complete };
+      cache.current.set(chapter, entry);
+      return entry;
+    },
+    [measured, chapters, pageHeight],
+  );
+
+  const spot = useMemo<Spot | null>(() => {
+    if (place.chapter >= chapters.length) return { chapter: chapters.length, page: 0 };
+    const { pages, complete } = pagesOf(place.chapter);
+    if (place.anchor === "first") return pages.length ? { chapter: place.chapter, page: 0 } : null;
+    if (place.anchor === "last") return complete ? { chapter: place.chapter, page: pages.length - 1 } : null;
+    const page = pageForAnchor(pages, measured[place.chapter] ?? [], place.anchor.row, place.anchor.fraction);
+    const lastRow = pages[pages.length - 1]?.at(-1)?.row ?? -1;
+    return page >= 0 && (complete || lastRow > place.anchor.row) ? { chapter: place.chapter, page } : null;
+  }, [place, pagesOf, chapters.length, measured]);
+
+  /** The page before or after a page; "wait" while it is still being measured. */
+  const neighbour = (from: Spot, step: 1 | -1): Spot | null | "wait" => {
+    if (step === 1) {
+      if (from.chapter >= chapters.length) return null;
+      const { pages, complete } = pagesOf(from.chapter);
+      if (from.page + 1 < pages.length) return { chapter: from.chapter, page: from.page + 1 };
+      if (!complete) return "wait";
+      if (from.chapter + 1 === chapters.length) return { chapter: chapters.length, page: 0 };
+      return pagesOf(from.chapter + 1).pages.length ? { chapter: from.chapter + 1, page: 0 } : "wait";
+    }
+    if (from.page > 0) return { chapter: from.chapter, page: from.page - 1 };
+    if (from.chapter === 0) return null;
+    const { pages, complete } = pagesOf(from.chapter - 1);
+    return complete ? { chapter: from.chapter - 1, page: pages.length - 1 } : "wait";
+  };
+  const next = spot && neighbour(spot, 1);
+  const previous = spot && neighbour(spot, -1);
+
+  const anchorOf = (s: Spot): Place => {
+    const first = pagesOf(s.chapter).pages[s.page]?.[0];
+    if (!first) return { chapter: s.chapter, anchor: "first" };
+    const height = measured[s.chapter][first.row].height || 1;
+    return { chapter: s.chapter, anchor: { row: first.row, fraction: first.from / height } };
+  };
+
+  /* ---- turning */
+  // Pages sit side by side at slot * width and the whole strip moves, so the next page is already drawn when the
+  // finger starts to move and nothing has to be reset afterwards.
+  const settle = (to: number) => Animated.timing(x, { toValue: -to * size.width * direction, duration: 230, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  const turn = (step: 1 | -1) => {
+    const to = step === 1 ? next : previous;
+    if (!to || to === "wait") return settle(slot);
+    setPlace(anchorOf(to));
+    setSlot(slot + step);
+    settle(slot + step);
+  };
+  const live = useRef({ turn, settle, slot });
+  live.current = { turn, settle, slot };
+
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.4,
+      onPanResponderMove: (_, g) => x.setValue(-live.current.slot * size.width * direction + g.dx),
+      onPanResponderRelease: (_, g) => {
+        const moved = -g.dx * direction;
+        const flung = Math.abs(g.vx) > 0.35;
+        if (Math.abs(moved) > size.width * 0.22 || (flung && Math.abs(moved) > 20)) live.current.turn(moved > 0 ? 1 : -1);
+        else live.current.settle(live.current.slot);
+      },
+      onPanResponderTerminate: () => live.current.settle(live.current.slot),
+      onPanResponderTerminationRequest: () => false,
+    }),
+  ).current;
+
+  const onPress = (e: GestureResponderEvent) => {
+    const at = e.nativeEvent.pageX / size.width;
+    if (at > 0.72) turn(direction === 1 ? 1 : -1);
+    else if (at < 0.28) turn(direction === 1 ? -1 : 1);
+    else onTap();
+  };
+
+  useImperativeHandle(ref, () => ({ go: setPlace }), []);
+
+  /* ---- reporting */
+  const minutes = useMemo(() => chapters.map(() => null as number[] | null), [chapters]);
+  const info = (s: Spot) => {
+    const { pages, complete } = pagesOf(s.chapter);
+    const page = pages[s.page] ?? [];
+    const last = page[page.length - 1];
+    const times = (minutes[s.chapter] ??= passageMinutes(content.chapters[s.chapter]));
+    // Row 0 is the heading, so passage n is row n + 1.
+    const height = last ? measured[s.chapter][last.row].height || 1 : 1;
+    const rest = last ? times.slice(last.row).reduce((a, b) => a + b, 0) + (last.row > 0 ? (times[last.row - 1] ?? 0) * (1 - last.to / height) : 0) : 0;
+    return { count: complete ? pages.length : null, minutesLeft: rest };
+  };
+
+  const spotKey = spot ? `${spot.chapter}:${spot.page}` : null;
+  useEffect(() => {
+    if (!spot || spot.chapter >= chapters.length) return;
+    // Keep the reader's own anchor when only the layout changed: moving it to the top of the page each time would
+    // creep backwards through the book with every change of text size.
+    saved.current = typeof place.anchor === "object" ? place : anchorOf(spot);
+    const page = pagesOf(spot.chapter).pages[spot.page];
+    const rows = chapters[spot.chapter];
+    const passages = page.map((s) => rows[s.row]).filter((r) => r.kind === "passage");
+    const before = chapters.slice(0, spot.chapter).reduce((n, c) => n + c.length - 1, 0);
+    const top = page[0];
+    onPosition({
+      chapterIndex: spot.chapter,
+      fraction: top && rows[top.row].kind === "passage" ? top.from / (measured[spot.chapter][top.row].height || 1) : 0,
+      unitId: passages[0]?.passage.id ?? (rows[1]?.kind === "passage" ? rows[1].passage.id : null),
+      unitIndex: passages[0]?.unitIndex ?? before,
+      endUnitIndex: passages[passages.length - 1]?.unitIndex ?? before,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spotKey]);
+
+  /* ---- measuring: this chapter first, then whichever neighbour the reader is about to reach */
+  const queue = [place.chapter];
+  if (spot && spot.chapter < chapters.length) {
+    const { pages } = pagesOf(spot.chapter);
+    if (spot.page >= pages.length - 2) queue.push(spot.chapter + 1);
+    if (spot.page <= 1) queue.push(spot.chapter - 1);
+  } else if (spot) queue.push(chapters.length - 1);
+  const job = queue.find((c) => c >= 0 && c < chapters.length && (measured[c]?.length ?? 0) < chapters[c].length);
+
+  const renderPage = (s: Spot | null | "wait") => {
+    if (!s || s === "wait") {
+      return s === "wait" || !spot ? <ActivityIndicator style={{ flex: 1 }} color={palette.accent} /> : null;
+    }
+    if (s.chapter >= chapters.length) return <View style={{ flex: 1, justifyContent: "center", paddingTop: insets.top, paddingBottom: insets.bottom }}>{props.end}</View>;
+    const rows = chapters[s.chapter];
+    const { count, minutesLeft } = info(s);
+    const left = Math.ceil(minutesLeft);
+    return (
+      <>
+        <Text allowFontScaling={false} numberOfLines={1} style={[styles.pageHeader, { color: palette.muted, marginTop: insets.top, width: column }]}>
+          {badge ? `${badge} · ` : ""}
+          {chapterTitle(content.chapters[s.chapter], content.language, arabicUi)}
+        </Text>
+        <View style={{ height: pageHeight, width: column }}>
+          {(pagesOf(s.chapter).pages[s.page] ?? []).map((slice) => (
+            // Clips to the lines of this page. Highlights and margin marks may reach past the sides.
+            <View key={slice.row} style={{ height: slice.to - slice.from, overflow: "hidden", marginHorizontal: -MARGIN, paddingHorizontal: MARGIN }}>
+              <View style={{ marginTop: -slice.from }}>
+                <Row {...props} rowIndex={slice.row} chapter={s.chapter} rows={rows} onPress={onPress} onMeasure={verify(s.chapter, slice.row)} />
+              </View>
+            </View>
+          ))}
+        </View>
+        <View style={[styles.pageFooter, { width: column, flexDirection: rowDir(isRTL) }]}>
+          <Text allowFontScaling={false} style={[styles.footerText, { color: palette.muted }]}>
+            {count ? t("pageOf", { n: s.page + 1, total: count }) : t("page", { n: s.page + 1 })}
+          </Text>
+          <Text allowFontScaling={false} style={[styles.footerText, { color: palette.muted }]}>
+            {left > 0 ? t(left === 1 ? "minutesLeftOne" : "minutesLeft", { n: left }) : t("chapterEnd")}
+          </Text>
+        </View>
+      </>
+    );
+  };
+
+  return (
+    <View style={{ flex: 1 }} {...pan.panHandlers}>
+      <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: x }] }]}>
+        {([-1, 0, 1] as const).map((step) => (
+          <Pressable
+            key={slot + step}
+            onPress={onPress}
+            accessible={false}
+            accessibilityElementsHidden={step !== 0}
+            importantForAccessibility={step === 0 ? "auto" : "no-hide-descendants"}
+            style={[styles.page, { width: size.width, left: (slot + step) * size.width * direction, backgroundColor: palette.background }]}
+          >
+            {renderPage(step === 0 ? spot : step === 1 ? next : previous)}
+          </Pressable>
+        ))}
+      </Animated.View>
+      {job !== undefined ? (
+        <Measurer
+          // A new round must never receive a batch from the one before it.
+          key={`${round}:${job}:${measured[job]?.length ?? 0}`}
+          {...props}
+          rows={chapters[job]}
+          from={measured[job]?.length ?? 0}
+          width={column}
+          onDone={(from, batch) => setMeasured((m) => ((m[job]?.length ?? 0) === from ? { ...m, [job]: [...(m[job] ?? []), ...batch] } : m))}
+        />
+      ) : null}
+    </View>
+  );
+});
+
+function Row({ rows, rowIndex, chapter, onPress, onMeasure, onPassage, content, settings, palette, arabicUi, highlights, bookmarks, flash }: ReaderViewProps & { rows: ReaderViewProps["chapters"][number]; rowIndex: number; chapter: number; onPress: (e: GestureResponderEvent) => void; onMeasure: (m: RowMeasure) => void }) {
+  const row = rows[rowIndex];
+  if (row.kind === "chapter") return <ChapterHeading row={row} content={content} settings={settings} palette={palette} arabicUi={arabicUi} onMeasure={onMeasure} />;
+  const id = row.passage.id;
+  return (
+    <Pressable onPress={onPress} onLongPress={() => onPassage({ passage: row.passage, chapterId: content.chapters[chapter].id })} delayLongPress={350}>
+      <PassageContent row={row} language={content.language} settings={settings} palette={palette} highlight={highlights.get(id)} bookmarked={bookmarks.has(id)} flash={flash === id} onMeasure={onMeasure} />
+    </Pressable>
+  );
+}
+
+/** Lays out a batch of rows out of sight and reports their line positions. */
+function Measurer({ rows, from, width, onDone, content, settings, palette, arabicUi }: ReaderViewProps & { rows: ReaderViewProps["chapters"][number]; from: number; width: number; onDone: (from: number, batch: RowMeasure[]) => void }) {
+  const batch = rows.slice(from, from + BATCH);
+  const results = useRef<RowMeasure[]>([]);
+  const received = useRef(0);
+  const report = (index: number) => (m: RowMeasure) => {
+    results.current[index] = m;
+    if (++received.current === batch.length) onDone(from, results.current);
+  };
+  return (
+    <View style={[styles.measurer, { width }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {batch.map((row, i) =>
+        row.kind === "chapter" ? (
+          <ChapterHeading key={row.key} row={row} content={content} settings={settings} palette={palette} arabicUi={arabicUi} onMeasure={report(i)} />
+        ) : (
+          <PassageContent key={row.key} row={row} language={content.language} settings={settings} palette={palette} onMeasure={report(i)} />
+        ),
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { position: "absolute", top: 0, bottom: 0, alignItems: "center" },
+  pageHeader: { height: HEADER, lineHeight: HEADER - 6, fontSize: 12, textAlign: "center" },
+  pageFooter: { height: FOOTER, alignItems: "center", justifyContent: "space-between" },
+  footerText: { fontSize: 12, fontVariant: ["tabular-nums"] },
+  measurer: { position: "absolute", top: 0, left: MARGIN, opacity: 0 },
+});

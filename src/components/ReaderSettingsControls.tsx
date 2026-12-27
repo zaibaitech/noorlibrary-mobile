@@ -1,151 +1,131 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import {
-  ARABIC_SIZE,
-  TRANSLATION_SIZE,
-  type DisplayMode,
-  type LineSpacing,
-  type ReaderSettings,
-  type ReaderTheme,
-} from "../lib/readerSettings";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { ARABIC_SIZE, TRANSLATION_SIZE, PALETTES, type ReaderSettings, type ReaderTheme } from "../lib/readerSettings";
 import { useSettings } from "../state/AppProviders";
+import { rowDir } from "../theme/layout";
+import { fonts, type } from "../theme/type";
+import { Segmented } from "./Chips";
+
+type Colors = { text: string; muted: string; line: string; accent: string; accentText: string; background: string };
 
 type Props = {
   settings: ReaderSettings;
   onChange: (next: ReaderSettings) => void;
-  textColor: string;
-  mutedColor: string;
-  accent: string;
-  line: string;
-  surface: string;
+  palette: Colors;
   /** Hide the display-mode row for books without a translation. */
   showMode?: boolean;
   showVowels?: boolean;
+  showArabicSize?: boolean;
 };
 
-export function ReaderSettingsControls({ settings, onChange, textColor, mutedColor, accent, line, surface, showMode = true, showVowels = true }: Props) {
+export function ReaderSettingsControls({ settings, onChange, palette, showMode = true, showVowels = true, showArabicSize = true }: Props) {
   const { t, isRTL } = useSettings();
   const set = <K extends keyof ReaderSettings>(key: K, value: ReaderSettings[K]) => onChange({ ...settings, [key]: value });
-
-  const Segment = <T extends string>({ value, options, onSelect }: { value: T; options: { value: T; label: string }[]; onSelect: (v: T) => void }) => (
-    <View style={[styles.segment, { borderColor: line, flexDirection: isRTL ? "row-reverse" : "row" }]}>
-      {options.map((o) => {
-        const active = o.value === value;
-        return (
-          <Pressable
-            key={o.value}
-            onPress={() => onSelect(o.value)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            style={[styles.segmentItem, { backgroundColor: active ? accent : surface }]}
-          >
-            <Text style={{ color: active ? "#ffffff" : textColor, fontSize: 13, fontWeight: active ? "700" : "500" }} numberOfLines={1}>
-              {o.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-
-  const Stepper = ({ label, value, min, max, step, onValue }: { label: string; value: number; min: number; max: number; step: number; onValue: (v: number) => void }) => (
-    <View style={[styles.rowBetween, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
-      <Text style={{ color: textColor, fontSize: 15 }}>{label}</Text>
-      <View style={[styles.stepper, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
-        <Pressable
-          onPress={() => onValue(Math.max(min, value - step))}
-          disabled={value <= min}
-          accessibilityRole="button"
-          accessibilityLabel={label + " −"}
-          style={[styles.stepBtn, { borderColor: line, opacity: value <= min ? 0.4 : 1 }]}
-        >
-          <Text style={{ color: textColor, fontSize: 16 }}>A−</Text>
-        </Pressable>
-        <Text style={{ color: mutedColor, minWidth: 30, textAlign: "center" }}>{value}</Text>
-        <Pressable
-          onPress={() => onValue(Math.min(max, value + step))}
-          disabled={value >= max}
-          accessibilityRole="button"
-          accessibilityLabel={label + " +"}
-          style={[styles.stepBtn, { borderColor: line, opacity: value >= max ? 0.4 : 1 }]}
-        >
-          <Text style={{ color: textColor, fontSize: 20 }}>A+</Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-
-  const label = (text: string) => <Text style={[styles.label, { color: mutedColor }, isRTL && styles.rtl]}>{text}</Text>;
+  const segment = { track: palette.line, thumb: palette.accent, text: palette.text, activeText: palette.accentText };
 
   return (
-    <View style={{ gap: 6 }}>
-      {label(t("theme"))}
-      <Segment<ReaderTheme>
-        value={settings.theme}
-        onSelect={(v) => set("theme", v)}
-        options={[
-          { value: "light", label: t("themeLight") },
-          { value: "sepia", label: t("themeSepia") },
-          { value: "dark", label: t("themeDark") },
-          { value: "system", label: t("themeSystem") },
-        ]}
-      />
-      <Stepper label={t("arabicSize")} value={settings.arabicSize} min={ARABIC_SIZE.min} max={ARABIC_SIZE.max} step={ARABIC_SIZE.step} onValue={(v) => set("arabicSize", v)} />
-      <Stepper
-        label={t("translationSize")}
-        value={settings.translationSize}
-        min={TRANSLATION_SIZE.min}
-        max={TRANSLATION_SIZE.max}
-        step={TRANSLATION_SIZE.step}
-        onValue={(v) => set("translationSize", v)}
-      />
-      {showVowels ? (
-        <>
-          {label(t("vowels"))}
-          <Segment<"on" | "off">
-            value={settings.vowels ? "on" : "off"}
-            onSelect={(v) => set("vowels", v === "on")}
-            options={[
-              { value: "on", label: t("on") },
-              { value: "off", label: t("off") },
-            ]}
-          />
-        </>
-      ) : null}
+    <View>
+      <Row label={t("theme")} palette={palette}>
+        <View style={[styles.themes, { flexDirection: rowDir(isRTL) }]}>
+          {(["light", "sepia", "dark", "system"] as ReaderTheme[]).map((value) => {
+            const label = { light: t("themeLight"), sepia: t("themeSepia"), dark: t("themeDark"), system: t("themeSystem") }[value];
+            const active = settings.theme === value;
+            const page = value === "system" ? PALETTES.light : PALETTES[value];
+            return (
+              <Pressable key={value} onPress={() => set("theme", value)} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }} style={styles.theme}>
+                <View style={[styles.swatch, { backgroundColor: page.background, borderColor: active ? palette.accent : palette.line, borderWidth: active ? 3 : 1 }]}>
+                  {value === "system" ? <View style={[styles.half, { backgroundColor: PALETTES.dark.background }]} /> : null}
+                  <Text style={{ color: value === "system" ? "#8a8375" : page.text, fontFamily: fonts.serifBold, fontSize: 18 }}>Aa</Text>
+                </View>
+                <Text style={{ color: active ? palette.accent : palette.muted, fontSize: 13, fontWeight: active ? "700" : "500" }}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Row>
+      <Row label={t("layout")} palette={palette}>
+        <Segmented colors={segment} value={settings.layout} onChange={(v) => set("layout", v)} options={[{ value: "pages", label: t("layoutPages") }, { value: "scroll", label: t("layoutScroll") }]} />
+      </Row>
+      {showArabicSize ? <Stepper label={t("arabicSize")} value={settings.arabicSize} range={ARABIC_SIZE} palette={palette} onValue={(v) => set("arabicSize", v)} /> : null}
+      <Stepper label={showArabicSize ? t("translationSize") : t("textSize")} value={settings.translationSize} range={TRANSLATION_SIZE} palette={palette} onValue={(v) => set("translationSize", v)} />
+      <Row label={t("lineSpacing")} palette={palette}>
+        <Segmented
+          colors={segment}
+          value={settings.lineSpacing}
+          onChange={(v) => set("lineSpacing", v)}
+          options={[
+            { value: "compact", label: t("spacingCompact") },
+            { value: "normal", label: t("spacingNormal") },
+            { value: "relaxed", label: t("spacingRelaxed") },
+          ]}
+        />
+      </Row>
       {showMode ? (
-        <>
-          {label(t("displayMode"))}
-          <Segment<DisplayMode>
+        <Row label={t("displayMode")} palette={palette}>
+          <Segmented
+            colors={segment}
             value={settings.mode}
-            onSelect={(v) => set("mode", v)}
+            onChange={(v) => set("mode", v)}
             options={[
               { value: "both", label: t("modeBoth") },
               { value: "arabic", label: t("modeArabic") },
               { value: "english", label: t("modeEnglish") },
             ]}
           />
-        </>
+        </Row>
       ) : null}
-      {label(t("lineSpacing"))}
-      <Segment<LineSpacing>
-        value={settings.lineSpacing}
-        onSelect={(v) => set("lineSpacing", v)}
-        options={[
-          { value: "compact", label: t("spacingCompact") },
-          { value: "normal", label: t("spacingNormal") },
-          { value: "relaxed", label: t("spacingRelaxed") },
-        ]}
-      />
+      {showVowels ? (
+        <Row label={t("vowels")} palette={palette}>
+          <Segmented colors={segment} value={settings.vowels ? "on" : "off"} onChange={(v) => set("vowels", v === "on")} options={[{ value: "on", label: t("on") }, { value: "off", label: t("off") }]} />
+        </Row>
+      ) : null}
+    </View>
+  );
+}
+
+function Row({ label, palette, children }: { label: string; palette: Colors; children: React.ReactNode }) {
+  const { isRTL } = useSettings();
+  return (
+    <View style={{ marginTop: 18 }}>
+      <Text style={[type.label, { color: palette.text, marginBottom: 8, textAlign: isRTL ? "right" : "left" }]}>{label}</Text>
+      {children}
+    </View>
+  );
+}
+
+function Stepper({ label, value, range, palette, onValue }: { label: string; value: number; range: { min: number; max: number; step: number }; palette: Colors; onValue: (v: number) => void }) {
+  const { isRTL } = useSettings();
+  const button = (icon: "remove" | "add", next: number) => {
+    const disabled = next < range.min || next > range.max;
+    return (
+      <Pressable
+        onPress={() => onValue(next)}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={`${label} ${icon === "add" ? "+" : "−"}`}
+        accessibilityState={{ disabled }}
+        style={[styles.step, { borderColor: palette.line, opacity: disabled ? 0.4 : 1 }]}
+      >
+        <Ionicons name={icon} size={22} color={palette.text} />
+      </Pressable>
+    );
+  };
+  return (
+    <View style={[styles.stepper, { flexDirection: rowDir(isRTL) }]}>
+      <Text style={[type.label, { color: palette.text, flex: 1, textAlign: isRTL ? "right" : "left" }]}>{label}</Text>
+      {button("remove", value - range.step)}
+      <Text style={{ color: palette.text, fontSize: 16, minWidth: 30, textAlign: "center", fontVariant: ["tabular-nums"] }}>{value}</Text>
+      {button("add", value + range.step)}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  label: { fontSize: 12, fontWeight: "700", textTransform: "uppercase", marginTop: 10 },
-  rtl: { textAlign: "right", writingDirection: "rtl" },
-  segment: { borderWidth: 1, borderRadius: 10, overflow: "hidden" },
-  segmentItem: { flex: 1, paddingVertical: 9, alignItems: "center", paddingHorizontal: 4 },
-  rowBetween: { alignItems: "center", justifyContent: "space-between", marginTop: 10 },
-  stepper: { alignItems: "center", gap: 8 },
-  stepBtn: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 4, minWidth: 48, alignItems: "center" },
+  themes: { justifyContent: "space-between", gap: 10 },
+  theme: { flex: 1, alignItems: "center", gap: 6 },
+  swatch: { width: "100%", height: 52, borderRadius: 14, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  half: { position: "absolute", top: 0, bottom: 0, right: 0, width: "50%" },
+  stepper: { alignItems: "center", gap: 10, marginTop: 18 },
+  step: { width: 52, height: 48, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center" },
 });

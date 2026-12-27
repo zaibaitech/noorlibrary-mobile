@@ -2,7 +2,11 @@ export type ReaderTheme = "light" | "sepia" | "dark" | "system";
 export type DisplayMode = "both" | "arabic" | "english";
 export type LineSpacing = "compact" | "normal" | "relaxed";
 
+/** Turn pages, or scroll the whole book. */
+export type ReaderLayout = "pages" | "scroll";
+
 export type ReaderSettings = {
+  layout: ReaderLayout;
   theme: ReaderTheme;
   arabicSize: number;
   translationSize: number;
@@ -15,6 +19,7 @@ export const ARABIC_SIZE = { min: 18, max: 44, step: 2 };
 export const TRANSLATION_SIZE = { min: 13, max: 30, step: 1 };
 
 export const DEFAULT_READER_SETTINGS: ReaderSettings = {
+  layout: "pages",
   theme: "system",
   arabicSize: 26,
   translationSize: 17,
@@ -34,6 +39,7 @@ const clamp = (n: unknown, min: number, max: number, fallback: number) =>
 export function sanitizeReaderSettings(raw: unknown): ReaderSettings {
   const r = raw && typeof raw === "object" ? (raw as Partial<Record<keyof ReaderSettings, unknown>>) : {};
   return {
+    layout: r.layout === "scroll" ? "scroll" : DEFAULT_READER_SETTINGS.layout,
     theme: themes.includes(r.theme as ReaderTheme) ? (r.theme as ReaderTheme) : DEFAULT_READER_SETTINGS.theme,
     arabicSize: clamp(r.arabicSize, ARABIC_SIZE.min, ARABIC_SIZE.max, DEFAULT_READER_SETTINGS.arabicSize),
     translationSize: clamp(r.translationSize, TRANSLATION_SIZE.min, TRANSLATION_SIZE.max, DEFAULT_READER_SETTINGS.translationSize),
