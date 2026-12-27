@@ -352,6 +352,7 @@ export default function ReaderScreen() {
               );
             })
           : null}
+        {tab === "contents" && content.source ? <EditionNote source={content.source} palette={palette} /> : null}
         {tab === "bookmarks" ? marksHere.map((b) => <SavedPassage key={b.unitId} label={b.label} chapter={content.chapters.find((c) => c.id === b.chapterId)} content={content} palette={palette} onPress={() => jump(b.unitId)} />) : null}
         {tab === "bookmarks" && !marksHere.length ? <EmptyLine text={t("noBookmarks")} palette={palette} /> : null}
         {tab === "notes" ? notesHere.map((h) => <SavedPassage key={h.unitId} label={h.label} note={h.note} fill={HIGHLIGHT_FILL[h.color]} chapter={content.chapters.find((c) => c.id === h.chapterId)} content={content} palette={palette} onPress={() => jump(h.unitId)} />) : null}
@@ -427,6 +428,24 @@ function SavedPassage({ label, note, fill, chapter, content, palette, onPress }:
       </Text>
       {note ? <Text style={[type.caption, { color: palette.secondary, marginTop: 4, textAlign: isRTL ? "right" : "left" }]}>{note}</Text> : null}
     </Entry>
+  );
+}
+
+/** Who translated and edited the text: for a classical book this is what makes the edition trustworthy. */
+function EditionNote({ source, palette }: { source: NonNullable<BookContent["source"]>; palette: ReaderPalette }) {
+  const { t, isRTL } = useSettings();
+  const lines = ([[t("translator"), source.translator], [t("editor"), source.editor], [t("editions"), source.edition], [t("printedBy"), source.printer], ["ISBN", source.isbn], ["", source.copyright]] as [string, string | undefined][]).filter(([, v]) => !!v);
+  if (!lines.length) return null;
+  return (
+    <View style={{ paddingTop: 22, gap: 4 }}>
+      <Text style={[type.label, { color: palette.text, textAlign: isRTL ? "right" : "left" }]}>{t("aboutEdition")}</Text>
+      {lines.map(([label, value]) => (
+        <Text key={label} style={[type.caption, { color: palette.muted, textAlign: isRTL ? "right" : "left" }]}>
+          {label ? `${label}: ` : ""}
+          {value}
+        </Text>
+      ))}
+    </View>
   );
 }
 

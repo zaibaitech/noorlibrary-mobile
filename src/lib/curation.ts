@@ -10,7 +10,7 @@ export type Author = { id: string; name: string; nameAr: string; region?: "seneg
 
 const AUTHORS: (Author & { match: RegExp })[] = [
   // "Omar Ceesay" is also published under his full lineage, in several spellings and in Arabic.
-  { id: "omar-ceesay", name: "Omar Ceesay", nameAr: "عمر سيسي", region: "senegambia", match: /^omar ceesay$|umar ibn .*ceesay|عمر سيسي|عمر بن الحاج عبد الله سيسي/ },
+  { id: "omar-ceesay", name: "Omar Ceesay", nameAr: "عمر سيسي", region: "senegambia", match: /^omar ceesay$|(omar|umar) ibn .*ceesay|عمر (بن .*)?سيس/ },
   { id: "al-akhdari", name: "Abd al-Rahman al-Akhdari", nameAr: "عبد الرحمن الأخضري", match: /akhdari|الاخضري/ },
   { id: "al-qayrawani", name: "Ibn Abi Zayd al-Qayrawani", nameAr: "ابن أبي زيد القيرواني", match: /qayrawani|القيرواني/ },
   { id: "al-bukhari", name: "Imam al-Bukhari", nameAr: "الإمام البخاري", match: /bukhari|البخاري/ },

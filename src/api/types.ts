@@ -27,6 +27,8 @@ export type CatalogBook = {
   /** Present when the API knows the signed-in reader owns this book. */
   owned?: boolean;
   coverUrl?: string;
+  /** Cover of the Arabic edition, when it has its own. */
+  coverUrlAr?: string;
   readable: boolean;
   source?: "builtin" | "published";
   /** ISO date, when the API supplies it; used for "New books". */
@@ -85,6 +87,8 @@ export type BookContent = {
   contentVersion?: string;
   chapters: ContentChapter[];
   totalChapters?: number;
+  /** Who made this edition. */
+  source?: { translator?: string; editor?: string; edition?: string; printer?: string; isbn?: string; copyright?: string };
   /** True when this came from the bundled sample because the Mobile API is not reachable. */
   bundled?: boolean;
 };

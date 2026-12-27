@@ -6,7 +6,7 @@ import { coverTone } from "../theme/colors";
 import { fonts } from "../theme/type";
 import { hasArabic } from "../lib/search";
 
-type CoverBook = Pick<CatalogBook, "title" | "titleAr" | "coverUrl" | "author"> & { authorAr?: string };
+type CoverBook = Pick<CatalogBook, "title" | "titleAr" | "coverUrl" | "author"> & { authorAr?: string; coverUrlAr?: string };
 
 /**
  * A 2:3 book cover. The typographic cover is always drawn first and the artwork fades in over it, so a shelf is
@@ -14,6 +14,7 @@ type CoverBook = Pick<CatalogBook, "title" | "titleAr" | "coverUrl" | "author"> 
  */
 export function BookCover({ book, width = 110, preferArabic = false }: { book: CoverBook; width?: number; preferArabic?: boolean }) {
   const [loaded, setLoaded] = useState<string | null>(null);
+  const cover = (preferArabic && book.coverUrlAr) || book.coverUrl;
   const height = Math.round(width * 1.5);
   const title = preferArabic && book.titleAr ? book.titleAr : book.title;
   const author = preferArabic && book.authorAr ? book.authorAr : book.author;
@@ -24,7 +25,7 @@ export function BookCover({ book, width = 110, preferArabic = false }: { book: C
   return (
     <View style={[styles.shadow, { width, height, borderRadius: corner, backgroundColor: coverTone(book.title) }]}>
       <View style={[StyleSheet.absoluteFill, { borderRadius: corner, overflow: "hidden" }]}>
-        {loaded === book.coverUrl && loaded ? null : (
+        {loaded === cover && loaded ? null : (
           <View style={[styles.cloth, { padding: width * 0.06 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <View style={[styles.frame, { padding: width * 0.05 }]}>
               <View style={styles.clothTitle}>
@@ -47,15 +48,15 @@ export function BookCover({ book, width = 110, preferArabic = false }: { book: C
             </View>
           </View>
         )}
-        {book.coverUrl ? (
+        {cover ? (
           <Image
-            source={book.coverUrl}
-            recyclingKey={book.coverUrl}
+            source={cover}
+            recyclingKey={cover}
             cachePolicy="memory-disk"
             transition={180}
             contentFit="cover"
             style={StyleSheet.absoluteFill}
-            onLoad={() => setLoaded(book.coverUrl ?? null)}
+            onLoad={() => setLoaded(cover ?? null)}
             accessible={false}
           />
         ) : null}

@@ -47,10 +47,13 @@ export function setTokenProvider(provider: TokenProvider) {
 
 export class ApiError extends Error {
   status?: number;
-  constructor(message: string, status?: number) {
+  /** The answer did not come from the service itself, e.g. a security checkpoint page in front of the website. */
+  blocked: boolean;
+  constructor(message: string, status?: number, blocked = false) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.blocked = blocked;
   }
 }
 
@@ -104,9 +107,10 @@ export async function requestJson(
   const timer = controller ? setTimeout(() => controller.abort(), TIMEOUT_MS) : null;
   try {
     const res = await doFetch(url, { headers, signal: controller?.signal });
-    if (!res.ok) throw new ApiError("HTTP " + res.status + " for " + path, res.status);
     const type = res.headers?.get?.("content-type") ?? "";
-    if (type && !type.includes("json")) throw new ApiError("Unexpected response for " + path, res.status);
+    const foreign = !!type && !type.includes("json");
+    if (!res.ok) throw new ApiError("HTTP " + res.status + " for " + path, res.status, foreign);
+    if (foreign) throw new ApiError("Unexpected response for " + path, res.status, true);
     return await res.json();
   } catch (error) {
     if (error instanceof ApiError) throw error;
@@ -151,7 +155,7 @@ export function normalizeCatalogBook(raw: unknown, base = apiBaseUrl()): Catalog
 
   const editionsRaw = pick("editions");
   let editions: Edition[] = Array.isArray(editionsRaw)
-    ? editionsRaw.map((e) => (typeof e === "string" ? editionOf(e) : isRecord(e) && typeof e.edition === "string" ? editionOf(e.edition) : null)).filter((e): e is Edition => !!e)
+    ? editionsRaw.map((e) => (typeof e === "string" ? editionOf(e) : isRecord(e) ? editionOf(str(e.edition) ?? str(e.id) ?? str(e.language) ?? "") : null)).filter((e): e is Edition => !!e)
     : [];
   if (!editions.length) editions = languages.map(editionOf).filter((e): e is Edition => !!e);
   editions = [...new Set(editions)];
@@ -181,14 +185,16 @@ export function normalizeCatalogBook(raw: unknown, base = apiBaseUrl()): Catalog
     author: str(pick("author")) ?? str(pick("authorName")) ?? str(pick("authorShort")) ?? str(pick("author_name")) ?? "",
     authorAr: str(pick("authorAr")) ?? str(pick("authorNameAr")),
     summary: str(pick("summary")),
-    description: str(pick("description")),
+    description: str(pick("descriptionFull")) ?? str(pick("description")),
     descriptionAr: str(pick("descriptionAr")),
     languages: languages.length ? languages : editions.map((e) => (e === "ar" ? "Arabic" : "English")),
     editions,
-    subjects: Array.isArray(subjectsRaw) ? subjectsRaw.filter((s): s is string => typeof s === "string") : [],
+    subjects: Array.isArray(subjectsRaw) ? subjectsRaw.map((s) => (isRecord(s) ? str(s.id) : str(s))).filter((s): s is string => !!s) : [],
     paid: !!paid,
-    owned: bool(pick("owned")),
+    // The service also says "owned" of every free book; here it means bought.
+    owned: paid ? bool(pick("owned")) : undefined,
     coverUrl,
+    coverUrlAr: absoluteUrl(str(pick("coverUrlAr")), base),
     readable: bool(pick("readable")) ?? (status ? status === "readable" : true),
     source: id.startsWith("pub-") ? "published" : "builtin",
     publishedAt: str(pick("publishedAt")) ?? str(pick("published_at")) ?? str(pick("createdAt")),
@@ -291,12 +297,17 @@ export function normalizeContent(raw: unknown, bookId: string, edition: Edition)
     });
   }
 
-  const accessRaw = raw.access ?? root.access ?? raw.mode;
-  const preview = bool(raw.preview) ?? bool(raw.isPreview) ?? bool(raw.sample) ?? bool(root.preview);
+  const accessRaw = raw.accessLevel ?? raw.access ?? root.access ?? raw.mode;
+  const preview = bool(raw.isSample) ?? bool(raw.preview) ?? bool(raw.isPreview) ?? bool(raw.sample) ?? bool(root.preview);
   let access: ContentAccess = accessRaw === "sample" || accessRaw === "preview" || preview === true ? "sample" : "full";
   if (accessRaw === "full" || accessRaw === "owned") access = "full";
 
+  const src = isRecord(root.source) ? root.source : isRecord(raw.content) && isRecord(raw.content.source) ? raw.content.source : null;
+
   return {
+    source: src
+      ? { translator: str(src.translator), editor: str(src.editor), edition: str(src.edition), printer: str(src.printer), isbn: str(src.isbn), copyright: str(src.copyright) }
+      : undefined,
     bookId: str(raw.bookId) ?? str(root.id) ?? bookId,
     edition: root.edition === "ar" || root.edition === "en" ? root.edition : edition,
     language,
@@ -394,7 +405,7 @@ export async function fetchBook(id: string, options: { baseUrl?: string } = {}):
     if (book) {
       const chaptersRaw = isRecord(root) ? root.chapters ?? root.contents : undefined;
       const chapters = Array.isArray(chaptersRaw)
-        ? chaptersRaw.filter(isRecord).map((c, i) => ({ id: str(c.id) ?? String(i), title: str(c.title) ?? str(c.headingEn) ?? str(c.headingAr) ?? "", titleAr: str(c.headingAr) }))
+        ? chaptersRaw.filter(isRecord).map((c, i) => ({ id: str(c.id) ?? String(i), title: str(c.title) ?? str(c.headingEn) ?? str(c.titleAr) ?? str(c.headingAr) ?? "", titleAr: str(c.titleAr) ?? str(c.headingAr) }))
         : undefined;
       return { book: { ...book, chapters, hasSample: isRecord(root) ? bool(root.hasSample) : undefined }, source: "api" };
     }
@@ -425,7 +436,8 @@ export async function fetchBookContent(
     if (content) return { ok: true, content, source: "api" };
   } catch (error) {
     const status = error instanceof ApiError ? error.status : undefined;
-    if (status === 401 || status === 403) reason = "signin-required";
+    if (error instanceof ApiError && error.blocked) reason = "unavailable";
+    else if (status === 401 || status === 403) reason = "signin-required";
     else if (status === undefined) reason = "offline";
   }
   const bundled = bundledContent(id, edition);
