@@ -52,7 +52,10 @@
       "typedRoutes": false
     },
     "extra": {
-      "router": {}
+      "router": {},
+      "eas": {
+        "projectId": "ad47dbd7-e620-4e94-9a8f-065ed63cdb6c"
+      }
     }
   }
 }
