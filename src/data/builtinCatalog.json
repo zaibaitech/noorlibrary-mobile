@@ -1,0 +1,181 @@
+[
+  {
+    "id": "akhdari",
+    "title": "Mukhtasar al-Akhdari",
+    "titleAr": "مختصر الأخضري",
+    "subtitle": "Worship, on the school of Imam Malik",
+    "author": "Abd al-Rahman al-Akhdari",
+    "authorAr": "عبد الرحمن الأخضري",
+    "summary": "A short Maliki manual of worship: what a person owes, then purification, then the prayer.",
+    "description": "A short manual of worship according to Imam Malik. It opens with what an accountable person owes, then purification — wudu, ghusl, tayammum, menstruation, and postnatal bleeding — then the prayer: its times, its conditions, what it requires, and forgetfulness inside it. The Arabic is the OpenITI text, and the English is the library's own translation, reviewed before publication.",
+    "descriptionAr": "مختصر في العبادات على مذهب الإمام مالك. يبدأ بما يجب على المكلَّف، ثم الطهارة — الوضوء والغسل والتيمم والحيض والنفاس — ثم الصلاة: أوقاتها وشروطها وفرائضها والسهو فيها. النص العربي من مشروع OpenITI، والترجمة الإنجليزية من إعداد المكتبة وقد روجعت قبل النشر.",
+    "languages": [
+      "Arabic",
+      "English"
+    ],
+    "editions": [
+      "ar"
+    ],
+    "subjects": [
+      "foundations",
+      "purification",
+      "prayer"
+    ],
+    "paid": false,
+    "coverUrl": "https://www.noorlibrary.app/covers/akhdari.jpg",
+    "readable": true,
+    "source": "builtin"
+  },
+  {
+    "id": "reviving-religion",
+    "title": "Reviving Religion in the Self and Life",
+    "titleAr": "الميزان المعتدل",
+    "subtitle": "The Balanced Scale: A Contemporary Reading of Islam, a Renewal of Religion, and Its Effect on Life",
+    "author": "Omar Ceesay",
+    "authorAr": "عمر سيسي",
+    "summary": "Understanding religion in an age of change: monotheism, faith, the acts of worship, and Islam in contemporary life.",
+    "description": "Ten parts on understanding religion in an age of transformation: monotheism as the centre of the whole structure, faith between knowledge and submission, the acts of worship between form and function — prayer, zakat, fasting and Hajj — Islam and the system of contemporary life, and the move from understanding to action. English translation by Sidy Ahmad Gassama.",
+    "languages": [
+      "English",
+      "Arabic"
+    ],
+    "editions": [
+      "en",
+      "ar"
+    ],
+    "subjects": [
+      "foundations",
+      "self"
+    ],
+    "paid": true,
+    "coverUrl": "https://www.noorlibrary.app/covers/reviving-religion.jpg",
+    "readable": true,
+    "source": "builtin"
+  },
+  {
+    "id": "knowing-the-self",
+    "title": "Knowing the Self: The Path to Uprightness",
+    "titleAr": "معرفة النفس طريق الاستقامة",
+    "subtitle": "The self, the stages of life, and uprightness",
+    "author": "Omar Ceesay",
+    "authorAr": "عمر سيسي",
+    "summary": "The human being between the pull of the earth and the pull of the heaven, through every stage of life.",
+    "description": "Seven parts on the human being between the pull of the earth and the pull of the heaven: the stages of life and the trials of each, from childhood to advanced old age, the just educational balance between them, and uprightness amid environment and society. English translation by Sidy Ahmad Gassama.",
+    "languages": [
+      "English",
+      "Arabic"
+    ],
+    "editions": [
+      "en",
+      "ar"
+    ],
+    "subjects": [
+      "self"
+    ],
+    "paid": true,
+    "coverUrl": "https://www.noorlibrary.app/covers/knowing-the-self.jpg",
+    "readable": true,
+    "source": "builtin"
+  },
+  {
+    "id": "balance-of-stations",
+    "title": "The Balance of Spiritual Stations in the Muslim’s Life",
+    "titleAr": "ميزان المقامات في حياة المسلم",
+    "subtitle": "Servitude, belonging, emulation, and receiving knowledge from a sheikh",
+    "author": "Omar Ceesay",
+    "authorAr": "عمر سيسي",
+    "summary": "Four stations of a Muslim’s life: servitude, belonging, emulation, and learning from a sheikh.",
+    "description": "Four parts, one for each station: the Muslim as a servant of Allah, Mighty and Sublime; as one who belongs to Islam, as identity and as method; as one who emulates the Messenger ﷺ; and as a seeker of knowledge raised by an educator, the sheikh as a model. With a summary, a conclusion, and the list of references. English translation by Sidy Ahmad Gassama.",
+    "languages": [
+      "English",
+      "Arabic"
+    ],
+    "editions": [
+      "en",
+      "ar"
+    ],
+    "subjects": [
+      "self"
+    ],
+    "paid": true,
+    "coverUrl": "https://www.noorlibrary.app/covers/balance-of-stations.jpg",
+    "readable": true,
+    "source": "builtin"
+  },
+  {
+    "id": "al-madkhal",
+    "title": "Al-Madkhal: An Introduction to the Islamic Religion",
+    "titleAr": "المدخل إلى الدين الإسلامي",
+    "subtitle": "The two testimonies of faith, worship, the Prophet ﷺ, creed and Sharia",
+    "author": "Omar Ceesay",
+    "authorAr": "عمر سيسي",
+    "summary": "An introduction to Islam through its two testimonies of faith: worship, the life of the Prophet ﷺ, creed and Sharia.",
+    "description": "A short introduction to Islam built on the two testimonies of faith. The first part explains “There is no deity but Allah”: worship, its kinds and its conditions. The second explains “Muhammad is the Messenger of Allah”: his lineage, life, character and the Muslim’s duty towards him. Then acting by the Sharia, the conditions, pillars and nullifiers of Islam, creed and Sharia, and the importance and meaning of the statement of tawhid. English translation by Basidia M Drammeh (Al-Hikma Translation Centre).",
+    "descriptionAr": "مدخل موجز إلى الإسلام مبني على الشهادتين: الجزء الأول في معنى «لا إله إلا الله» والعبادة وأقسامها وشروطها، ثم «محمد رسول الله» ونسبه وسيرته وصفاته وواجب المسلم نحوه، ثم العمل بالشريعة وشروط الإسلام وأركانه ونواقضه، والعقيدة والشريعة، وأهمية كلمة التوحيد ومعناها. ترجمة إنجليزية بقلم Basidia M Drammeh (مركز الحكمة للترجمة).",
+    "languages": [
+      "English",
+      "Arabic"
+    ],
+    "editions": [
+      "en",
+      "ar"
+    ],
+    "subjects": [
+      "foundations",
+      "creed"
+    ],
+    "paid": true,
+    "coverUrl": "https://www.noorlibrary.app/covers/al-madkhal.jpg",
+    "readable": true,
+    "source": "builtin"
+  },
+  {
+    "id": "life-of-sheikh-omar-bun-jeng",
+    "title": "The Life of Sheikh Omar Bun Jeng",
+    "subtitle": "1946–1995 · A life of scholarship and da‘wah in Senegambia",
+    "author": "Omar Ceesay",
+    "authorAr": "عمر سيسي",
+    "summary": "A biography tracing Sheikh Omar Bun Jeng’s lineage, family, teachers, students, scholarship and da‘wah in The Gambia and Senegal.",
+    "description": "A biographical account of Sheikh Omar Bun Jeng (1946–1995), covering his virtues, search for knowledge, level of scholarship, work as a teacher, call to Islam, personal life and the establishment of Islamic schools. The book closes with its research sources and a biography of the author. English translation by Abu Muadh Latif Johnson; edited by Gora Madikay Faal and reviewed by Muhammad Loum.",
+    "languages": [
+      "English"
+    ],
+    "editions": [
+      "en"
+    ],
+    "subjects": [
+      "foundations",
+      "manners"
+    ],
+    "paid": true,
+    "coverUrl": "https://www.noorlibrary.app/covers/life-of-sheikh-omar-bun-jeng.jpg",
+    "readable": true,
+    "source": "builtin"
+  },
+  {
+    "id": "risala",
+    "title": "Al-Risala",
+    "titleAr": "الرسالة",
+    "subtitle": "The Qayrawani primer",
+    "author": "Ibn Abi Zayd al-Qayrawani",
+    "authorAr": "ابن أبي زيد القيرواني",
+    "summary": "The Qayrawani primer: creed, fiqh, and manners in one matn.",
+    "description": "The classical Maliki primer students often open after a first manual of worship: creed, fiqh, and manners in one matn, from the author's introduction to the closing chapter on dreams, games, and manners. The Arabic is the OpenITI text (the Dar al-Fikr, Beirut printing), unvowelled, with the printing's sura-and-verse references shown as notes. There is no English translation yet.",
+    "descriptionAr": "متنٌ مالكي تمهيدي يفتحه الطلاب عادةً بعد أول مختصر في العبادات: العقيدة والفقه والآداب في متن واحد، من مقدمة المؤلف إلى بابه الأخير. النص العربي من OpenITI (طبعة دار الفكر، بيروت)، بلا تشكيل، مع إشارات الطبعة إلى السور والآيات في صورة حواشٍ. ولا توجد ترجمة إنجليزية بعد.",
+    "languages": [
+      "Arabic"
+    ],
+    "editions": [
+      "ar"
+    ],
+    "subjects": [
+      "creed",
+      "manners",
+      "fiqh"
+    ],
+    "paid": false,
+    "coverUrl": "https://www.noorlibrary.app/covers/risala.jpg",
+    "readable": true,
+    "source": "builtin"
+  }
+]

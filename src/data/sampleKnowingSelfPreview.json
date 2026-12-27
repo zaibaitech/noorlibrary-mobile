@@ -1,0 +1,197 @@
+{
+  "bookId": "knowing-the-self",
+  "edition": "en",
+  "language": "en",
+  "hasTranslation": false,
+  "access": "sample",
+  "contentVersion": "bundled-sample",
+  "chapters": [
+    {
+      "id": "introduction-to-the-book",
+      "order": 1,
+      "headingEn": "Introduction to the Book",
+      "partEn": "",
+      "units": [
+        {
+          "id": "introduction-to-the-book.p01",
+          "number": 1,
+          "text": "*In the name of Allah, the Most Gracious, the Most Merciful.*"
+        },
+        {
+          "id": "introduction-to-the-book.p02",
+          "number": 2,
+          "text": "All praise is due to Allah, who created us and taught us, who gave us hearts with which to think and eyes with which to see and tongues with which to speak good, who deposited within our souls the secrets of guidance and misguidance, and who made their purification the path to success and their neglect the cause of loss."
+        },
+        {
+          "id": "introduction-to-the-book.p03",
+          "number": 3,
+          "text": "Everlasting prayers and peace be upon our Prophet Muhammad, who called for knowledge and righteous action at every stage of life, and upon his family, his companions, and all who follow them in righteousness until the Day of Judgement. To proceed:"
+        },
+        {
+          "id": "introduction-to-the-book.p04",
+          "number": 4,
+          "text": "The human soul is the arena in which the call of truth contends with the promptings of desire; it is the site of trial and the centre from which direction is taken. To the degree that a person knows their own soul, so too will their awareness of their path and their steadfastness upon it grow, for there can be no outward uprightness alongside inward corruption, no soundness of deed without sincerity, and no firmness upon truth without struggling against and holding the soul to account."
+        },
+        {
+          "id": "introduction-to-the-book.p05",
+          "number": 5,
+          "text": "It has become common among people to busy themselves with reforming appearances while neglecting the reform of hearts, so the balance has been thrown off and conduct has grown unsettled; claims have multiplied while sincerity has grown scarce."
+        },
+        {
+          "id": "introduction-to-the-book.p06",
+          "number": 6,
+          "text": "From this arises the pressing need to reconsider the self: to define its true nature, to explain its divisions, to expose its afflictions, to draw attention to the avenues by which Satan enters it, and to lay down a practical method for its purification in the light of revelation, the guidance of the righteous predecessors, and the experience of those who raise and educate others."
+        },
+        {
+          "id": "introduction-to-the-book.p07",
+          "number": 7,
+          "text": "This book is a modest attempt to show that knowing the self is not an end, but a means to uprightness; and that purifying it is not a moral luxury but a religious obligation, through which the heart lives, conduct is set right, and both the individual and society are reformed."
+        },
+        {
+          "id": "introduction-to-the-book.p08",
+          "number": 8,
+          "text": "We have taken care throughout to combine sound scriptural grounding, an educational approach, and practical application, avoiding both tedious length and reductive brevity."
+        },
+        {
+          "id": "introduction-to-the-book.p09",
+          "number": 9,
+          "text": "Dear reader, whether you are young or old, a young man or a young woman, in middle age or advanced years, know that life is a journey filled with beautiful things but also filled with challenges and temptations."
+        },
+        {
+          "id": "introduction-to-the-book.p10",
+          "number": 10,
+          "text": "Allah created the human being in the most excellent form, placing within them strength and weakness, body and spirit, desire and reason, such that life becomes a journey of testing and trial. Among the greatest purposes of this journey is that a person remains upright upon the path of truth, so that they may succeed in this world and the next."
+        },
+        {
+          "id": "introduction-to-the-book.p11",
+          "number": 11,
+          "text": "But how does a person remain upright? And what is the way to know the correct path in life?"
+        },
+        {
+          "id": "introduction-to-the-book.p12",
+          "number": 12,
+          "text": "The answer to this question lies in knowing the self, understanding the stages of life, understanding one’s surrounding environment, and understanding what draws a person toward uprightness and what draws them toward sin. A person who knows themselves, who knows their points of weakness and strength, and who knows the influence of those around them, can balance their desires and appetites against their duty toward Allah and so walks the path of uprightness with steadiness."
+        },
+        {
+          "id": "introduction-to-the-book.p13",
+          "number": 13,
+          "text": "To walk the correct path and please Allah, we need to know ourselves. On this journey, a person needs to know themselves to recognize their points of strength and weakness, so that they may walk the path of uprightness with steadiness."
+        },
+        {
+          "id": "introduction-to-the-book.p14",
+          "number": 14,
+          "text": "What is it that makes us upright? And what is it that may draw us away from truth and uprightness?"
+        },
+        {
+          "id": "introduction-to-the-book.p15",
+          "number": 15,
+          "text": "This book will accompany you as a friend, guiding you, Allah willing, to know yourself well:"
+        },
+        {
+          "id": "introduction-to-the-book.p16",
+          "number": 16,
+          "text": "1. In your childhood, your youth, your middle age, your old age, and your advanced years.",
+          "kind": "item"
+        },
+        {
+          "id": "introduction-to-the-book.p17",
+          "number": 17,
+          "text": "2. In your home, your village or city or country or the world entire, amid your brothers and sisters, your friends and neighbours, and your communities.",
+          "kind": "item"
+        },
+        {
+          "id": "introduction-to-the-book.p18",
+          "number": 18,
+          "text": "3. In the age of technology and modern developments, material and immaterial alike.",
+          "kind": "item"
+        },
+        {
+          "id": "introduction-to-the-book.p19",
+          "number": 19,
+          "text": "Whoever knows themselves and knows their environment becomes better able to make sound decisions, to preserve their religion, and to live with happiness and tranquillity."
+        },
+        {
+          "id": "introduction-to-the-book.p20",
+          "number": 20,
+          "text": "This book offers you a simple map for understanding yourself through the different stages of your life, from childhood to old age; for distinguishing between the motives of uprightness and the motives of sin at each stage; for recognizing the influence of environment, society, custom, and tradition, as well as the developments of the age; and for following a balanced approach between the pull of the earth and the pull of the heaven. It is hoped that this book will serve as a practical guide for the seeker of uprightness, and a companion for anyone who wishes to understand themselves and steady their steps in this life so full of challenges and temptations. It will acquaint you with:"
+        },
+        {
+          "id": "introduction-to-the-book.p21",
+          "number": 21,
+          "text": "1. The motives of uprightness and sin at every stage of life."
+        },
+        {
+          "id": "introduction-to-the-book.p22",
+          "number": 22,
+          "text": "2. The influence of environment, society, custom, tradition, and other such factors.",
+          "kind": "item"
+        },
+        {
+          "id": "introduction-to-the-book.p23",
+          "number": 23,
+          "text": "3. How to deal with the developments of the age in a way that preserves your religion and your character.",
+          "kind": "item"
+        },
+        {
+          "id": "introduction-to-the-book.p24",
+          "number": 24,
+          "text": "Whoever knows themselves and surrounds that knowledge with awareness can balance their desires against their duty toward Allah, so that their heart is illuminated with faith and their deeds bear fruit in righteousness, in this world and the next."
+        },
+        {
+          "id": "introduction-to-the-book.p25",
+          "number": 25,
+          "text": "My reader, read, reflect upon it, and try to apply what is in it step by step, that your life may become a journey of uprightness and the joy of Allah’s pleasure upon you."
+        },
+        {
+          "id": "introduction-to-the-book.p26",
+          "number": 26,
+          "text": "We ask Allah, Mighty and Sublime, to benefit you through this book, to make you among those who walk His straight path, and to make you firm upon it."
+        }
+      ]
+    },
+    {
+      "id": "prologue",
+      "order": 2,
+      "headingEn": "Prologue",
+      "partEn": "",
+      "units": [
+        {
+          "id": "prologue.p01",
+          "number": 1,
+          "text": "Allah, the Exalted, says: *“And within yourselves, do you not then see?”* (Adh-Dhariyat 51:21)"
+        },
+        {
+          "id": "prologue.p02",
+          "number": 2,
+          "text": "For a person to know their own self is an act of worship, a form of insight, and a great means to uprightness, for whoever knows the places of their weakness struggles against them well, and whoever knows the places of their strength gives thanks well."
+        },
+        {
+          "id": "prologue.p03",
+          "number": 3,
+          "text": "A person cannot achieve true uprightness upon the command of Allah unless they know themselves: their weakness and their strength, their needs and their appetites, and what intensifies within them at one time and weakens at another."
+        },
+        {
+          "id": "prologue.p04",
+          "number": 4,
+          "text": "Knowing the self is not an end, but a means toward self-formation, spiritual struggle, and a sound course toward Allah. Uprightness is not an occasional matter in a person’s life, nor conduct that appears at one time and vanishes at another; it is a lifelong course requiring constant awareness, insight, and struggle. Among the greatest things that help a person along this course is that they come to know themselves with true knowledge. A person carries within them contradictory impulses: impulses that call them to good and obedience, and others that pull them toward appetite, desire, and heedlessness."
+        },
+        {
+          "id": "prologue.p05",
+          "number": 5,
+          "text": "A servant cannot govern this inner conflict except by understanding the nature of their own self, knowing the places of its weakness and strength, and grasping how its needs and appetites change across the different stages of life."
+        },
+        {
+          "id": "prologue.p06",
+          "number": 6,
+          "text": "Nor does a person live in isolation; they are surrounded by an environment and a society, with their customs and traditions and the influences within them, influences that may either assist uprightness or turn one away from it. And with the accelerating developments of this age and the changing patterns of life, the need for this awareness has become more pressing and necessary."
+        },
+        {
+          "id": "prologue.p07",
+          "number": 7,
+          "text": "Hence this book, intended as a simplified educational guide to help the reader understand themselves through the different stages of life, to recognize the difference between what draws one toward uprightness and what draws one toward sin, and to walk toward Allah with insight and balance. Whoever knows themselves finds it easier to set themselves right; whoever knows their path stumbles less; and whoever walks the path of uprightness with knowledge is made firm and aided by Allah."
+        }
+      ]
+    }
+  ],
+  "totalChapters": 78
+}

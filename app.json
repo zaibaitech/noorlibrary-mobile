@@ -1,0 +1,58 @@
+{
+  "expo": {
+    "name": "Noor Library",
+    "slug": "noorlibrary-mobile",
+    "owner": "zaibaitech",
+    "description": "Noor Library – Islamic books in Arabic and English. Browse the bookstore, read a free sample, and read the books on your Noor Library account.",
+    "version": "1.0.0",
+    "sdkVersion": "54.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "noorlibrary",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#0c3b2e",
+    "primaryColor": "#0c3b2e",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/images/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0c3b2e"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.zaibaitech.noorlibrary",
+      "infoPlist": {
+        "CFBundleDisplayName": "Noor Library",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#0c3b2e"
+      },
+      "package": "com.zaibaitech.noorlibrary",
+      "edgeToEdgeEnabled": true,
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "router": {}
+    }
+  }
+}
