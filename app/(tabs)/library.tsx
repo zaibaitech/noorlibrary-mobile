@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from "react-native";
 import { useCatalog, useMyLibrary } from "../../src/hooks/useCatalog";
-import { BookRow } from "../../src/components/BookCard";
+import { BookGridItem, gridMetrics, useGridColumnWidth } from "../../src/components/BookCard";
 import { ChipRow } from "../../src/components/Chips";
 import { Notice } from "../../src/components/Section";
 import { useSettings } from "../../src/state/AppProviders";
@@ -22,6 +22,7 @@ export default function LibraryScreen() {
   const [lang, setLang] = useState<LangFilter>("all");
   const [subject, setSubject] = useState<string>("all");
   const ownedIds = new Set(entries.map((e) => e.bookId));
+  const columnWidth = useGridColumnWidth();
 
   const subjects = Object.keys(SUBJECT_LABELS).filter((s) => books.some((b) => b.subjects.includes(s)));
 
@@ -77,19 +78,23 @@ export default function LibraryScreen() {
       <FlatList
         data={filtered}
         keyExtractor={(b) => b.id}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
+        numColumns={2}
+        columnWrapperStyle={[styles.gridRow, isRTL && { flexDirection: "row-reverse" }]}
+        contentContainerStyle={styles.grid}
         refreshing={loading}
         onRefresh={reload}
         ListEmptyComponent={
           loading ? <ActivityIndicator style={{ marginTop: 30 }} color={theme.accent} /> : <Text style={[styles.empty, { color: theme.muted }]}>{t("noResults")}</Text>
         }
-        renderItem={({ item }) => <BookRow book={item} owned={ownedIds.has(item.id) || item.owned} />}
+        renderItem={({ item }) => <BookGridItem book={item} owned={ownedIds.has(item.id) || item.owned} width={columnWidth} />}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  search: { marginHorizontal: 16, marginTop: 12, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
+  search: { marginHorizontal: 16, marginTop: 12, marginBottom: 4, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
+  grid: { paddingHorizontal: gridMetrics.padding, paddingTop: 10, paddingBottom: 32 },
+  gridRow: { gap: gridMetrics.gap, marginBottom: gridMetrics.gap, alignItems: "stretch" },
   empty: { textAlign: "center", marginTop: 40, fontSize: 15 },
 });

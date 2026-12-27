@@ -3,7 +3,7 @@ import { FlatList, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useCatalog, useMyLibrary } from "../../src/hooks/useCatalog";
 import { getAllProgress, getDownloadedBookIds, getOpenedBooks, type OpenedBook, type ReadingProgress } from "../../src/storage/localStore";
-import { BookRow } from "../../src/components/BookCard";
+import { MyBookCard } from "../../src/components/BookCard";
 import { ChipRow } from "../../src/components/Chips";
 import { Notice } from "../../src/components/Section";
 import { useSettings } from "../../src/state/AppProviders";
@@ -61,27 +61,29 @@ export default function MyBooksScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
-      <ChipRow
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { value: "all", label: t("filterAll") },
-          { value: "owned", label: t("myBooksOwned") },
-          { value: "opened", label: t("myBooksOpened") },
-          { value: "downloaded", label: t("downloaded") },
-        ]}
-      />
+      <View style={{ paddingTop: 6 }}>
+        <ChipRow
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "all", label: t("filterAll") },
+            { value: "owned", label: t("myBooksOwned") },
+            { value: "opened", label: t("myBooksOpened") },
+            { value: "downloaded", label: t("downloaded") },
+          ]}
+        />
+      </View>
       {!signedIn ? <Notice text={t("myBooksEmptySignedOut")} /> : null}
       {signedIn && error ? <Notice text={t("offlineNotice")} /> : null}
       {filter === "downloaded" ? <Notice text={t("downloadedStub")} /> : null}
       <FlatList
         data={items}
         keyExtractor={(item) => item.book.id}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32 }}
         ListEmptyComponent={
           filter === "downloaded" ? null : <Text style={[styles.empty, { color: theme.muted }, isRTL && styles.rtl]}>{t("myBooksEmpty")}</Text>
         }
-        renderItem={({ item }) => <BookRow book={item.book} owned={item.owned} percent={progress[item.book.id]?.percent ?? 0} />}
+        renderItem={({ item }) => <MyBookCard book={item.book} owned={item.owned} percent={progress[item.book.id]?.percent ?? 0} />}
       />
     </View>
   );

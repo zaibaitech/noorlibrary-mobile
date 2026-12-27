@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   FlatList,
   Modal,
+  Animated,
   Pressable,
   StyleSheet,
   Text,
@@ -66,6 +67,14 @@ export default function ReaderScreen() {
   const [query, setQuery] = useState("");
   const [current, setCurrent] = useState<{ unitId: string; chapterId: string; unitIndex: number } | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
+  const [topBarHeight, setTopBarHeight] = useState(0);
+  const [bottomBarHeight, setBottomBarHeight] = useState(0);
+  const chromeAnim = useRef(new Animated.Value(1)).current;
+
+  // Smoothly fade the top and bottom chrome in and out for distraction-free reading.
+  useEffect(() => {
+    Animated.timing(chromeAnim, { toValue: chrome ? 1 : 0, duration: 220, useNativeDriver: true }).start();
+  }, [chrome, chromeAnim]);
 
   const listRef = useRef<FlatList<ReaderRow>>(null);
   const pendingUnit = useRef<string | null>(null);
@@ -232,7 +241,12 @@ export default function ReaderScreen() {
           ref={listRef}
           data={rows}
           keyExtractor={(row) => row.key}
-          contentContainerStyle={{ paddingTop: insets.top + 64, paddingBottom: insets.bottom + 120, paddingHorizontal: 20 }}
+          contentContainerStyle={{
+            // Keep the text clear of the (overlay) top bar and bottom scrubber, plus the safe areas.
+            paddingTop: Math.max(topBarHeight, insets.top + 56) + 12,
+            paddingBottom: Math.max(bottomBarHeight, insets.bottom + 96) + 28,
+            paddingHorizontal: 24,
+          }}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={{ itemVisiblePercentThreshold: 10 }}
           onScrollToIndexFailed={({ index, averageItemLength }) => {
@@ -289,8 +303,21 @@ export default function ReaderScreen() {
         />
       )}
 
-      {chrome ? (
-        <View style={[styles.topBar, { paddingTop: insets.top + 6, backgroundColor: palette.surface, borderBottomColor: palette.line }]}>
+      {!error && content ? (
+        <Animated.View
+          pointerEvents={chrome ? "auto" : "none"}
+          onLayout={(e) => setTopBarHeight(e.nativeEvent.layout.height)}
+          style={[
+            styles.topBar,
+            {
+              paddingTop: insets.top + 6,
+              backgroundColor: palette.surface,
+              borderBottomColor: palette.line,
+              opacity: chromeAnim,
+              transform: [{ translateY: chromeAnim.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }],
+            },
+          ]}
+        >
           <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel={t("back")} style={styles.iconBtn}>
             <Ionicons name="arrow-back" size={24} color={palette.text} />
           </Pressable>
@@ -319,11 +346,22 @@ export default function ReaderScreen() {
           >
             <Ionicons name="list" size={24} color={palette.text} />
           </Pressable>
-        </View>
+        </Animated.View>
       ) : null}
 
-      {chrome && content ? (
-        <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 8, backgroundColor: palette.surface, borderTopColor: palette.line }]}>
+      {content ? (
+        <Animated.View
+          pointerEvents={chrome ? "auto" : "none"}
+          onLayout={(e) => setBottomBarHeight(e.nativeEvent.layout.height)}
+          style={[
+            styles.bottomBar, { paddingBottom: insets.bottom + 8,
+              backgroundColor: palette.surface,
+              borderTopColor: palette.line,
+              opacity: chromeAnim,
+              transform: [{ translateY: chromeAnim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
+            },
+          ]}
+        >
           <View style={styles.sliderRow}>
             <PositionSlider
               value={current?.unitIndex ?? 0}
@@ -348,7 +386,7 @@ export default function ReaderScreen() {
               <Ionicons name={currentBookmarked ? "bookmark" : "bookmark-outline"} size={22} color={currentBookmarked ? palette.accent : palette.text} />
             </Pressable>
           </View>
-        </View>
+        </Animated.View>
       ) : null}
 
       {/* Aa settings sheet */}
@@ -445,6 +483,14 @@ function Banner({ text, palette }: { text: string; palette: ReturnType<typeof re
   );
 }
 
+function normalizeHeading(value: string | undefined | null) {
+  return (value ?? "")
+    .replace(/[\s\u064B-\u065F\u0670]+/g, " ")
+    .replace(/[.:：،,;؛]+$/g, "")
+    .trim()
+    .toLowerCase();
+}
+
 function ChapterHeading({
   row,
   content,
@@ -458,29 +504,66 @@ function ChapterHeading({
   palette: ReturnType<typeof resolvePalette>;
   preferArabicUi: boolean;
 }) {
-  const { chapter } = row;
+  const { chapter, index } = row;
   const showArabic = content.language === "ar" && settings.mode !== "english" && !!chapter.headingAr;
   const showEnglish = !!chapter.headingEn && (content.language !== "ar" || settings.mode !== "arabic" || !chapter.headingAr);
+  const arabicHeading = showArabic ? (settings.vowels ? chapter.headingAr : stripVowels(chapter.headingAr ?? "")) : undefined;
+  const englishHeading = showEnglish ? chapter.headingEn : undefined;
+  const fallbackHeading = !showArabic && !showEnglish ? chapterTitle(chapter, content.language, preferArabicUi) : undefined;
+
+  // The part label is only an eyebrow when it says something different from the chapter title.
+  // Some books store the same string in partEn and headingEn (e.g. "Part 1: An Introduction ..."), which printed the title twice.
+  const rawPart = content.language === "ar" && chapter.partAr ? chapter.partAr : chapter.partEn || chapter.partAr;
+  const part = normalizeHeading(rawPart);
+  const duplicatesTitle = [arabicHeading, englishHeading, fallbackHeading, chapter.headingEn, chapter.headingAr].some(
+    (h) => !!h && normalizeHeading(h) === part,
+  );
+  const partLabel = part && !duplicatesTitle ? rawPart : undefined;
+  const partIsArabic = !!partLabel && /[\u0600-\u06FF]/.test(partLabel);
+
   return (
-    <View style={[styles.chapter, { borderBottomColor: palette.line }]}>
-      {chapter.partEn || chapter.partAr ? (
-        <Text style={{ color: palette.muted, textAlign: "center", fontSize: 12, marginBottom: 4 }}>
-          {content.language === "ar" && chapter.partAr ? chapter.partAr : chapter.partEn ?? chapter.partAr}
+    <View style={styles.chapter}>
+      {index > 0 ? (
+        <View style={styles.chapterBreak} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View style={[styles.chapterBreakLine, { backgroundColor: palette.line }]} />
+          <Text style={[styles.chapterBreakMark, { color: palette.muted }]}>✦</Text>
+          <View style={[styles.chapterBreakLine, { backgroundColor: palette.line }]} />
+        </View>
+      ) : null}
+      {partLabel ? (
+        <Text style={[styles.chapterEyebrow, { color: palette.muted }, partIsArabic && { fontFamily: "ScheherazadeNew_400Regular", fontSize: 15, letterSpacing: 0 }]}>
+          {partLabel}
         </Text>
       ) : null}
-      {showArabic ? (
-        <Text style={[styles.arabicHeading, { color: palette.text, fontSize: settings.arabicSize + 2, lineHeight: (settings.arabicSize + 2) * 1.9 }]}>
-          {settings.vowels ? chapter.headingAr : stripVowels(chapter.headingAr ?? '')}
+      {arabicHeading ? (
+        <Text
+          accessibilityRole="header"
+          style={[styles.arabicHeading, { color: palette.text, fontSize: settings.arabicSize + 2, lineHeight: Math.round((settings.arabicSize + 2) * 1.9) }]}
+        >
+          {arabicHeading}
         </Text>
       ) : null}
-      {showEnglish ? (
-        <Text style={[styles.englishHeading, { color: showArabic ? palette.secondary : palette.text, fontSize: showArabic ? settings.translationSize + 2 : settings.translationSize + 5 }]}>
-          {chapter.headingEn}
+      {englishHeading ? (
+        <Text
+          accessibilityRole="header"
+          style={[
+            styles.englishHeading,
+            {
+              color: showArabic ? palette.secondary : palette.text,
+              fontSize: showArabic ? settings.translationSize + 2 : settings.translationSize + 6,
+              lineHeight: Math.round((showArabic ? settings.translationSize + 2 : settings.translationSize + 6) * 1.35),
+            },
+          ]}
+        >
+          {englishHeading}
         </Text>
       ) : null}
-      {!showArabic && !showEnglish ? (
-        <Text style={[styles.englishHeading, { color: palette.text }]}>{chapterTitle(chapter, content.language, preferArabicUi)}</Text>
+      {fallbackHeading ? (
+        <Text accessibilityRole="header" style={[styles.englishHeading, { color: palette.text, fontSize: settings.translationSize + 6 }]}>
+          {fallbackHeading}
+        </Text>
       ) : null}
+      <View style={[styles.chapterUnderline, { backgroundColor: palette.line }]} />
     </View>
   );
 }
@@ -651,10 +734,15 @@ const styles = StyleSheet.create({
   banner: { padding: 10, borderRadius: 8 },
   editionRow: { flexDirection: "row", gap: 8, justifyContent: "center" },
   editionChip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 6 },
-  chapter: { marginTop: 26, marginBottom: 12, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  chapter: { marginTop: 8, marginBottom: 22, paddingHorizontal: 4 },
+  chapterBreak: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12, marginTop: 36, marginBottom: 34 },
+  chapterBreakLine: { height: StyleSheet.hairlineWidth, width: 56 },
+  chapterBreakMark: { fontSize: 12, lineHeight: 16 },
+  chapterEyebrow: { textAlign: "center", fontSize: 12, lineHeight: 16, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 10, includeFontPadding: false },
+  chapterUnderline: { alignSelf: "center", width: 40, height: StyleSheet.hairlineWidth, marginTop: 16 },
   arabicHeading: { fontFamily: "ScheherazadeNew_700Bold", textAlign: "center", writingDirection: "rtl" },
   englishHeading: { fontFamily: "Literata_600SemiBold", textAlign: "center", marginTop: 4 },
-  passage: { paddingVertical: 8, paddingHorizontal: 4 },
+  passage: { paddingVertical: 6, paddingHorizontal: 0 },
   bookmarkMark: { position: "absolute", right: 0, top: 4 },
   subheading: { fontWeight: "700", marginBottom: 6 },
   arabicSubheading: { fontFamily: "ScheherazadeNew_700Bold", textAlign: "right", writingDirection: "rtl", lineHeight: 36 },
