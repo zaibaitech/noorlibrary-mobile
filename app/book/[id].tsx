@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -8,12 +8,12 @@ import type { BookDetails, Edition } from "../../src/api/types";
 import { BookCover } from "../../src/components/BookCover";
 import { BookShelf, displayAuthor, displayTitle, useOpenBook } from "../../src/components/BookCard";
 import { Segmented } from "../../src/components/Chips";
-import { BackBar, Button, IconButton, SectionHeader } from "../../src/components/ui";
+import { BackBar, Button, SectionHeader } from "../../src/components/ui";
 import { SUBJECT_LABELS } from "../../src/i18n/strings";
 import { bookAccessState } from "../../src/lib/access";
 import { MALIKI_PATH } from "../../src/lib/curation";
-import { bookUrl } from "../../src/lib/links";
 import { useReading, isFinished } from "../../src/hooks/useReading";
+import { ShareBookSheet } from "../../src/share/ShareBookSheet";
 import { useAuth, useSettings } from "../../src/state/AppProviders";
 import { useLibrary } from "../../src/state/LibraryProvider";
 import { GUTTER, radius, rowDir } from "../../src/theme/layout";
@@ -38,6 +38,7 @@ export default function BookDetailsScreen() {
   const [expanded, setExpanded] = useState(false);
   const [allContents, setAllContents] = useState(false);
   const [downloadFailed, setDownloadFailed] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [checkingLibrary, setCheckingLibrary] = useState(false);
   const [libraryNote, setLibraryNote] = useState<string | null>(null);
 
@@ -88,11 +89,6 @@ export default function BookDetailsScreen() {
   const more = books.filter((b) => b.authorId === book.authorId && b.id !== book.id);
 
   const read = () => router.push({ pathname: "/reader/[id]", params: { id: book.id, edition: chosen } });
-  const share = () => {
-    const url = bookUrl(book.id);
-    const message = `${title} — ${author}`;
-    void Share.share(Platform.OS === "ios" ? { message, url } : { message: `${message}\n${url}` }).catch(() => {});
-  };
 
   const signIn = () => router.push({ pathname: "/account", params: { book: book.id } });
   const checkLibrary = async () => {
@@ -125,7 +121,15 @@ export default function BookDetailsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
-      <BackBar right={<IconButton icon="share-outline" label={t("share")} onPress={share} />} />
+      <BackBar
+        right={
+          <Pressable onPress={() => setSharing(true)} accessibilityRole="button" style={({ pressed }) => [styles.share, { flexDirection: rowDir(isRTL), borderColor: theme.line, backgroundColor: theme.surface, opacity: pressed ? 0.6 : 1 }]} hitSlop={5}>
+            <Ionicons name="share-social-outline" size={18} color={theme.accent} />
+            <Text style={[type.label, { color: theme.accent }]}>{t("share")}</Text>
+          </Pressable>
+        }
+      />
+      <ShareBookSheet book={book} visible={sharing} onClose={() => setSharing(false)} />
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         <View style={styles.hero}>
           <BookCover book={book} width={172} preferArabic={arabicUi} />
@@ -272,6 +276,7 @@ function definedOnly(book: BookDetails): BookDetails {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  share: { minHeight: 38, alignItems: "center", gap: 7, paddingHorizontal: 14, marginHorizontal: 8, borderRadius: radius.pill, borderWidth: 1 },
   hero: { alignItems: "center", paddingHorizontal: 28, paddingTop: 8 },
   author: { minHeight: 48, alignItems: "center", gap: 3 },
   facts: { marginHorizontal: GUTTER, marginTop: 6, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },

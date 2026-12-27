@@ -139,6 +139,20 @@ const en = {
   readMore: "Read more",
   showAllSections: "Show all {n} sections",
   share: "Share",
+  shareBook: "Share this book",
+  sharePoster: "Share Poster",
+  sharePosterHelp: "A picture for WhatsApp Status, Facebook or Instagram",
+  shareLink: "Share Link",
+  shareLinkHelp: "Title, author and the page on noorlibrary.app",
+  formatStory: "Story / Status (9:16)",
+  formatSquare: "Feed / Post (1:1)",
+  savePoster: "Save / Share Poster",
+  shareQuote: "Share Quote",
+  saveQuote: "Save / Share Quote",
+  quotePart: "Part {n} of {total}",
+  previousPart: "Previous part",
+  nextPart: "Next part",
+  shareFailed: "The picture could not be shared. Please try again.",
   download: "Download",
   downloadHelp: "Read it without internet",
   downloadingBook: "Downloading…",
@@ -369,6 +383,20 @@ const ar: Record<StringKey, string> = {
   readMore: "اقرأ المزيد",
   showAllSections: "عرض كل الأقسام ({n})",
   share: "مشاركة",
+  shareBook: "شارك هذا الكتاب",
+  sharePoster: "مشاركة ملصق",
+  sharePosterHelp: "صورة لحالة واتساب أو فيسبوك أو إنستغرام",
+  shareLink: "مشاركة الرابط",
+  shareLinkHelp: "العنوان والمؤلف وصفحة الكتاب على noorlibrary.app",
+  formatStory: "قصة / حالة (9:16)",
+  formatSquare: "منشور (1:1)",
+  savePoster: "حفظ / مشاركة الملصق",
+  shareQuote: "مشاركة اقتباس",
+  saveQuote: "حفظ / مشاركة الاقتباس",
+  quotePart: "الجزء {n} من {total}",
+  previousPart: "الجزء السابق",
+  nextPart: "الجزء التالي",
+  shareFailed: "تعذّرت مشاركة الصورة. حاول مرة أخرى.",
   download: "تحميل",
   downloadHelp: "للقراءة دون إنترنت",
   downloadingBook: "جارٍ التحميل…",
@@ -459,6 +487,9 @@ const ar: Record<StringKey, string> = {
 };
 
 export const strings: Record<UiLanguage, Record<StringKey, string>> = { en, ar };
+
+/** Text printed on shared pictures, which follows the language of the card and not of the app. */
+export const cardStrings = (arabic: boolean) => ({ readOn: arabic ? "اقرأ على مكتبة نور" : "Read on Noor Library" });
 
 export const SUBJECT_LABELS: Record<string, { en: string; ar: string }> = {
   foundations: { en: "Foundational knowledge", ar: "أصول العلم" },

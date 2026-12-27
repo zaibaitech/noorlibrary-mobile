@@ -23,7 +23,8 @@
       "bundleIdentifier": "com.zaibaitech.noorlibrary",
       "infoPlist": {
         "CFBundleDisplayName": "Noor Library",
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryAddUsageDescription": "Noor Library saves the book posters and quote cards you choose to keep to your photos."
       },
       "buildNumber": "2",
       "associatedDomains": [

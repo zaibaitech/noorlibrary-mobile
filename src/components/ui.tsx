@@ -61,10 +61,10 @@ export function IconButton({ icon, label, onPress, color, size = 24, selected, s
   );
 }
 
-export function Button({ label, onPress, kind = "primary", icon, busy, disabled, style }: { label: string; onPress?: () => void; kind?: "primary" | "outline" | "gold" | "danger"; icon?: IconName; busy?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle> }) {
+export function Button({ label, onPress, kind = "primary", icon, busy, disabled, style, colors }: { label: string; onPress?: () => void; kind?: "primary" | "outline" | "gold" | "danger"; icon?: IconName; busy?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>; /** For the reader, which has its own page theme. */ colors?: { bg: string; fg: string } }) {
   const theme = useAppTheme();
   const { isRTL } = useSettings();
-  const look = {
+  const look = colors ? { ...colors, border: colors.bg } : {
     primary: { bg: theme.accent, fg: theme.accentText, border: theme.accent },
     outline: { bg: "transparent", fg: theme.accent, border: theme.line },
     gold: { bg: theme.heroGold, fg: "#1d2a20", border: theme.heroGold },

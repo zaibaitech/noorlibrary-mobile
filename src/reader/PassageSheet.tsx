@@ -4,6 +4,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, ListRow, Sheet } from "../components/ui";
 import type { StringKey } from "../i18n/strings";
 import type { ReaderPalette } from "../lib/readerSettings";
+import { ShareQuote, type Quote } from "../share/ShareCard";
 import { useSettings } from "../state/AppProviders";
 import { HIGHLIGHT_COLORS, type Highlight, type HighlightColor } from "../storage/localStore";
 import { rowDir } from "../theme/layout";
@@ -13,11 +14,13 @@ import { HIGHLIGHT_FILL } from "./types";
 const COLOR_NAME: Record<HighlightColor, StringKey> = { gold: "colorGold", green: "colorGreen", blue: "colorBlue", rose: "colorRose" };
 
 /** What you can do with a passage: highlight, note, bookmark, share with its source. */
-export function PassageSheet({ text, shareText, source, highlight, bookmarked, palette, onClose, onHighlight, onRemoveHighlight, onBookmark }: {
+export function PassageSheet({ text, shareText, quote, source, highlight, bookmarked, palette, onClose, onHighlight, onRemoveHighlight, onBookmark }: {
   /** Null while closed. */
   text: string | null;
   /** Everything in the passage, translation included. */
   shareText: string;
+  /** What a quote card can show; null when the passage has no text of its own, such as a table. */
+  quote: Quote | null;
   source: string;
   highlight?: Highlight;
   bookmarked: boolean;
@@ -30,9 +33,11 @@ export function PassageSheet({ text, shareText, source, highlight, bookmarked, p
   const { t, isRTL } = useSettings();
   const [note, setNote] = useState("");
   const [editing, setEditing] = useState(false);
+  const [quoting, setQuoting] = useState(false);
   useEffect(() => {
     setNote(highlight?.note ?? "");
     setEditing(false);
+    setQuoting(false);
     // Only when another passage is opened, not while its highlight changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
@@ -41,6 +46,13 @@ export function PassageSheet({ text, shareText, source, highlight, bookmarked, p
     onHighlight(highlight?.color ?? "gold", note.trim() || undefined);
     onClose();
   };
+  if (quoting && quote) {
+    return (
+      <Sheet visible onClose={onClose} colors={palette} title={t("shareQuote")}>
+        <ShareQuote quote={quote} palette={palette} />
+      </Sheet>
+    );
+  }
   return (
     <Sheet visible onClose={onClose} colors={palette} footer={editing ? <Button label={t("saveNote")} onPress={save} /> : undefined}>
       <Text style={[textStyle("body", text), { color: palette.secondary, marginTop: 8 }]} numberOfLines={editing ? 2 : 3}>
@@ -92,6 +104,7 @@ export function PassageSheet({ text, shareText, source, highlight, bookmarked, p
               onClose();
             }}
           />
+          {quote ? <ListRow color={palette.text} icon="image-outline" label={t("shareQuote")} onPress={() => setQuoting(true)} /> : null}
           <ListRow color={palette.text} icon="share-outline" label={t("sharePassage")} onPress={() => void Share.share({ message: `${shareText}\n\n— ${source}` }).catch(() => {})} />
           {highlight ? (
             <ListRow

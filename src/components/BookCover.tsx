@@ -12,7 +12,7 @@ type CoverBook = Pick<CatalogBook, "title" | "titleAr" | "coverUrl" | "author"> 
  * A 2:3 book cover. The typographic cover is always drawn first and the artwork fades in over it, so a shelf is
  * never blank: not while loading, not offline, not when an image is missing. Artwork is cached on disk.
  */
-export function BookCover({ book, width = 110, preferArabic = false }: { book: CoverBook; width?: number; preferArabic?: boolean }) {
+export function BookCover({ book, width = 110, preferArabic = false, flat }: { book: CoverBook; width?: number; preferArabic?: boolean; /** Without the shadow. */ flat?: boolean }) {
   const [loaded, setLoaded] = useState<string | null>(null);
   const cover = (preferArabic && book.coverUrlAr) || book.coverUrl;
   const height = Math.round(width * 1.5);
@@ -23,7 +23,7 @@ export function BookCover({ book, width = 110, preferArabic = false }: { book: C
   const corner = Math.max(3, Math.round(width * 0.035));
 
   return (
-    <View style={[styles.shadow, { width, height, borderRadius: corner, backgroundColor: coverTone(book.title) }]}>
+    <View style={[flat ? null : styles.shadow, { width, height, borderRadius: corner, backgroundColor: coverTone(book.title) }]}>
       <View style={[StyleSheet.absoluteFill, { borderRadius: corner, overflow: "hidden" }]}>
         {loaded === cover && loaded ? null : (
           <View style={[styles.cloth, { padding: width * 0.06 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

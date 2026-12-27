@@ -14,6 +14,7 @@ import { MALIKI_PATH } from "../../src/lib/curation";
 import { passageUrl } from "../../src/lib/links";
 import { buildRows, chapterTitle, countUnits, searchablePassages, type ReaderRow } from "../../src/lib/readerModel";
 import { chapterMinutes } from "../../src/lib/readingTime";
+import { quoteVersions } from "../../src/lib/sharing";
 import { resolvePalette, type ReaderPalette } from "../../src/lib/readerSettings";
 import { hasArabic, searchPassages } from "../../src/lib/search";
 import { PagedReader } from "../../src/reader/PagedReader";
@@ -21,6 +22,7 @@ import { PassageSheet } from "../../src/reader/PassageSheet";
 import { ScrollReader } from "../../src/reader/ScrollReader";
 import { Scrubber } from "../../src/reader/Scrubber";
 import { HIGHLIGHT_FILL, turnsRtl, type PassageTarget, type ReaderHandle, type ReaderPosition } from "../../src/reader/types";
+import { ShareQuote, type Quote } from "../../src/share/ShareCard";
 import { useAuth, useSettings } from "../../src/state/AppProviders";
 import { useLibrary } from "../../src/state/LibraryProvider";
 import { loadSavedBook } from "../../src/storage/downloads";
@@ -76,6 +78,8 @@ export default function ReaderScreen() {
   const turn = useRef(0);
   /** The page the book opened at. Looking at it is not reading on, so it is not saved as a new place. */
   const openedAt = useRef<string | null>(null);
+  /** A highlight being shared from the notes list. */
+  const [quote, setQuote] = useState<Quote | null>(null);
   /** A more recent place that arrived from another device while this book was open. */
   const [newer, setNewer] = useState<ReadingProgress | null>(null);
   const palette = resolvePalette(settings.theme, dark);
@@ -261,6 +265,10 @@ export default function ReaderScreen() {
   const currentText = () => chapter.units.find((u) => u.id === position?.unitId);
   const bookmarkedHere = !!position?.unitId && bookmarkSet.has(position.unitId);
   const shareText = passage ? [passage.passage.arabicVowelled ?? passage.passage.arabic, passage.passage.text, passage.passage.translation].filter(Boolean).join("\n").replace(/\*/g, "") : "";
+  const quoteOf = (p: PassageTarget["passage"] | undefined): Quote | null => {
+    const versions = p ? quoteVersions(p, content.language, settings.vowels) : [];
+    return versions.length ? { book, versions, preferred: settings.mode === "english" || content.language === "en" ? "en" : "ar" } : null;
+  };
   const passageChapter = passage ? content.chapters.find((c) => c.id === passage.chapterId) : undefined;
 
   const ReaderView = settings.layout === "scroll" ? ScrollReader : PagedReader;
@@ -379,36 +387,48 @@ export default function ReaderScreen() {
         <ReaderSettingsControls settings={settings} onChange={setSettings} palette={palette} showMode={content.hasTranslation} showVowels={content.language === "ar"} showArabicSize={content.language === "ar"} arabicBook={content.language === "ar"} />
       </Sheet>
 
-      <Sheet visible={panel === "contents"} onClose={() => setPanel(null)} colors={palette} title={title}>
-        <Segmented value={tab} onChange={setTab} colors={{ track: palette.line, thumb: palette.accent, text: palette.text, activeText: palette.accentText }} options={[{ value: "contents", label: t("contents") }, { value: "bookmarks", label: t("bookmarks") }, { value: "notes", label: t("notes") }]} />
-        <View style={{ height: 8 }} />
-        {tab === "contents"
-          ? content.chapters.map((c, i) => {
-              const active = i === position?.chapterIndex;
-              const label = chapterTitle(c, content.language, arabicUi);
-              const minutes = Math.ceil(chapterMinutes(c));
-              return (
-                <Entry
-                  key={c.id}
-                  palette={palette}
-                  active={active}
-                  onPress={() => {
-                    view.current?.goTo(i);
-                    setPanel(null);
-                    setChrome(false);
-                  }}
-                >
-                  <Text style={[textStyle("body", label, undefined, isRTL), { color: active ? palette.accent : palette.text }]}>{label}</Text>
-                  <Text style={[type.caption, { color: palette.muted, textAlign: hasArabic(label) || isRTL ? "right" : "left" }]}>{c.pdfOnly ? t("pdfOnly") : t(minutes <= 1 ? "minutesOne" : "minutes", { n: minutes })}</Text>
-                </Entry>
-              );
-            })
-          : null}
-        {tab === "contents" && content.source ? <EditionNote source={content.source} palette={palette} /> : null}
-        {tab === "bookmarks" ? marksHere.map((b) => <SavedPassage key={b.unitId} label={b.label} chapter={content.chapters.find((c) => c.id === b.chapterId)} content={content} palette={palette} onPress={() => jump(b.unitId)} />) : null}
-        {tab === "bookmarks" && !marksHere.length ? <EmptyLine text={t("noBookmarks")} palette={palette} /> : null}
-        {tab === "notes" ? notesHere.map((h) => <SavedPassage key={h.unitId} label={h.label} note={h.note} fill={HIGHLIGHT_FILL[h.color]} chapter={content.chapters.find((c) => c.id === h.chapterId)} content={content} palette={palette} onPress={() => jump(h.unitId)} />) : null}
-        {tab === "notes" && !notesHere.length ? <EmptyLine text={t("noNotes")} palette={palette} /> : null}
+      <Sheet
+        visible={panel === "contents"}
+        onClose={() => {
+          setPanel(null);
+          setQuote(null);
+        }}
+        colors={palette}
+        title={quote ? t("shareQuote") : title}
+      >
+        {quote ? <ShareQuote quote={quote} palette={palette} /> : (
+          <>
+            <Segmented value={tab} onChange={setTab} colors={{ track: palette.line, thumb: palette.accent, text: palette.text, activeText: palette.accentText }} options={[{ value: "contents", label: t("contents") }, { value: "bookmarks", label: t("bookmarks") }, { value: "notes", label: t("notes") }]} />
+            <View style={{ height: 8 }} />
+            {tab === "contents"
+              ? content.chapters.map((c, i) => {
+                  const active = i === position?.chapterIndex;
+                  const label = chapterTitle(c, content.language, arabicUi);
+                  const minutes = Math.ceil(chapterMinutes(c));
+                  return (
+                    <Entry
+                      key={c.id}
+                      palette={palette}
+                      active={active}
+                      onPress={() => {
+                        view.current?.goTo(i);
+                        setPanel(null);
+                        setChrome(false);
+                      }}
+                    >
+                      <Text style={[textStyle("body", label, undefined, isRTL), { color: active ? palette.accent : palette.text }]}>{label}</Text>
+                      <Text style={[type.caption, { color: palette.muted, textAlign: hasArabic(label) || isRTL ? "right" : "left" }]}>{c.pdfOnly ? t("pdfOnly") : t(minutes <= 1 ? "minutesOne" : "minutes", { n: minutes })}</Text>
+                    </Entry>
+                  );
+                })
+              : null}
+            {tab === "contents" && content.source ? <EditionNote source={content.source} palette={palette} /> : null}
+            {tab === "bookmarks" ? marksHere.map((b) => <SavedPassage key={b.unitId} label={b.label} chapter={content.chapters.find((c) => c.id === b.chapterId)} content={content} palette={palette} onPress={() => jump(b.unitId)} />) : null}
+            {tab === "bookmarks" && !marksHere.length ? <EmptyLine text={t("noBookmarks")} palette={palette} /> : null}
+            {tab === "notes" ? notesHere.map((h) => <SavedPassage key={h.unitId} label={h.label} note={h.note} fill={HIGHLIGHT_FILL[h.color]} chapter={content.chapters.find((c) => c.id === h.chapterId)} content={content} palette={palette} onPress={() => jump(h.unitId)} onShare={() => setQuote(quoteOf(content.chapters.flatMap((c) => c.units).find((u) => u.id === h.unitId)))} />) : null}
+            {tab === "notes" && !notesHere.length ? <EmptyLine text={t("noNotes")} palette={palette} /> : null}
+          </>
+        )}
       </Sheet>
 
       <Sheet visible={panel === "search"} onClose={() => setPanel(null)} colors={palette} title={t("searchInBook")}>
@@ -431,6 +451,7 @@ export default function ReaderScreen() {
       <PassageSheet
         text={passage ? mainText(passage.passage) : null}
         shareText={shareText}
+        quote={quoteOf(passage?.passage)}
         source={[title, passageChapter ? chapterTitle(passageChapter, content.language, arabicUi) : "", t("appName")].filter(Boolean).join(", ") + (passage ? `\n${passageUrl(id, edition, passage.passage.id)}` : "")}
         highlight={passage ? highlightMap.get(passage.passage.id) : undefined}
         bookmarked={!!passage && bookmarkSet.has(passage.passage.id)}
@@ -469,10 +490,10 @@ function Entry({ palette, active, onPress, children }: { palette: ReaderPalette;
   );
 }
 
-function SavedPassage({ label, note, fill, chapter, content, palette, onPress }: { label: string; note?: string; fill?: string; chapter?: BookContent["chapters"][number]; content: BookContent; palette: ReaderPalette; onPress: () => void }) {
-  const { language, isRTL } = useSettings();
+function SavedPassage({ label, note, fill, chapter, content, palette, onPress, onShare }: { label: string; note?: string; fill?: string; chapter?: BookContent["chapters"][number]; content: BookContent; palette: ReaderPalette; onPress: () => void; onShare?: () => void }) {
+  const { t, language, isRTL } = useSettings();
   const heading = chapter ? chapterTitle(chapter, content.language, language === "ar") : "";
-  return (
+  const entry = (
     <Entry palette={palette} onPress={onPress}>
       {heading ? <Text style={[textStyle("caption", heading), { color: palette.accent }]}>{heading}</Text> : null}
       <Text style={[textStyle("body", label), { color: palette.text, backgroundColor: fill }]} numberOfLines={3}>
@@ -480,6 +501,13 @@ function SavedPassage({ label, note, fill, chapter, content, palette, onPress }:
       </Text>
       {note ? <Text style={[type.caption, { color: palette.secondary, marginTop: 4, textAlign: isRTL ? "right" : "left" }]}>{note}</Text> : null}
     </Entry>
+  );
+  if (!onShare) return entry;
+  return (
+    <View style={{ flexDirection: rowDir(isRTL), alignItems: "center" }}>
+      <View style={{ flex: 1 }}>{entry}</View>
+      <IconButton icon="share-social-outline" size={20} label={t("shareQuote")} color={palette.accent} onPress={onShare} />
+    </View>
   );
 }
 
