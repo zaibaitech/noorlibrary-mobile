@@ -1,8 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { fetchCatalog, fetchFullContent, fetchMyLibrary, bundledCatalog } from "../api/mobileApi";
+import { AppState } from "react-native";
+import { BUNDLED_CATALOG_DATE, bundledCatalog, fetchCatalog, fetchFullContent, fetchMyLibrary } from "../api/mobileApi";
 import type { BookContent, CatalogBook, LibraryEntry } from "../api/types";
 import { listSavedBooks, removeSavedBooks, saveBook, type SavedBook } from "../storage/downloads";
-import { getSavedCatalog, getSavedLibrary, saveCatalog, saveLibrary } from "../storage/localStore";
+import { getSavedCatalog, getSavedLibrary, saveCatalog, saveLibrary, type SavedCatalog } from "../storage/localStore";
 import { useAuth } from "./AppProviders";
 
 /**
@@ -14,7 +15,7 @@ type LibraryContextValue = {
   /** Nothing to show yet, on the very first start. */
   loading: boolean;
   refreshing: boolean;
-  /** Set when the service could not be reached: the date of the catalogue on screen, or "bundled". */
+  /** Set when the service could not be reached: the date of the catalogue on screen. */
   staleSince: string | null;
   refresh: () => Promise<void>;
   entries: LibraryEntry[];
@@ -30,6 +31,15 @@ type LibraryContextValue = {
   remove: (bookId: string | "all") => Promise<void>;
 };
 
+/** Coming back to the app after this long looks for new books again. */
+const REFRESH_AFTER_MS = 10 * 60 * 1000;
+
+/** The newest catalogue on the device: the last one fetched, or the one inside a more recent app update. */
+async function localCatalog(): Promise<SavedCatalog> {
+  const saved = await getSavedCatalog();
+  return saved?.books.length && saved.savedAt >= BUNDLED_CATALOG_DATE ? saved : { books: bundledCatalog(), savedAt: BUNDLED_CATALOG_DATE };
+}
+
 const LibraryContext = createContext<LibraryContextValue | null>(null);
 
 export function LibraryProvider({ children }: { children: React.ReactNode }) {
@@ -42,6 +52,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const [saved, setSaved] = useState<SavedBook[]>([]);
   const [downloading, setDownloading] = useState<Set<string>>(new Set());
   const request = useRef(0);
+  const refreshedAt = useRef(0);
 
   const reloadSaved = useCallback(async () => setSaved(await listSavedBooks()), []);
 
@@ -53,13 +64,14 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     if (catalog.source === "api") {
       setBooks(catalog.books);
       setStaleSince(null);
+      refreshedAt.current = Date.now();
       // Ownership belongs to the account, not to the shared catalogue copy.
       void saveCatalog(catalog.books.map((b) => ({ ...b, owned: undefined })));
     } else {
-      const local = await getSavedCatalog();
+      const local = await localCatalog();
       if (turn !== request.current) return;
-      setBooks(local?.books ?? catalog.books);
-      setStaleSince(local?.savedAt ?? "bundled");
+      setBooks(local.books);
+      setStaleSince(local.savedAt);
     }
     if (accountId && library?.signedIn && !library.error) {
       setEntries(library.entries);
@@ -70,7 +82,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
 
   // First paint from the device.
   useEffect(() => {
-    void getSavedCatalog().then((local) => setBooks((current) => (current.length ? current : local?.books ?? bundledCatalog())));
+    void localCatalog().then((local) => setBooks((current) => (current.length ? current : local.books)));
   }, []);
 
   useEffect(() => {
@@ -87,6 +99,14 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     };
     // A new access token means the service may now answer for this account.
   }, [ready, accountId, session?.access_token, refresh, reloadSaved]);
+
+  // Android keeps an app in memory for days, so opening it is often not a launch.
+  useEffect(() => {
+    const app = AppState.addEventListener("change", (state) => {
+      if (state === "active" && Date.now() - refreshedAt.current > REFRESH_AFTER_MS) void refresh();
+    });
+    return () => app.remove();
+  }, [refresh]);
 
   const keep = useCallback(
     async (content: BookContent, paid: boolean) => {

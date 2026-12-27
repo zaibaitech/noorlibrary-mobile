@@ -27,7 +27,8 @@
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
-      }
+      },
+      "environment": "development"
     }
   },
   "submit": {

@@ -20,9 +20,7 @@ import type {
   LibraryEntry,
   Passage,
 } from "./types";
-import builtinCatalog from "../data/builtinCatalog.json";
-import liveCatalog from "../data/liveCatalog.json";
-import publishedCatalog from "../data/publishedCatalog.json";
+import fallbackCatalog from "../data/fallbackCatalog.json";
 import sampleAkhdari from "../data/sampleAkhdari.json";
 import sampleRisala from "../data/sampleRisala.json";
 import sampleKnowingSelfPreview from "../data/sampleKnowingSelfPreview.json";
@@ -63,13 +61,13 @@ const TOKEN_TIMEOUT_MS = 8000;
  * Offline with an expired session, Supabase keeps retrying the refresh for up to 30 seconds. Give up sooner, as a
  * network error: going on without the token would hand the owner of a paid book the free sample.
  */
-async function currentToken(): Promise<string | null> {
+async function currentToken(timeout = TOKEN_TIMEOUT_MS): Promise<string | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       tokenProvider(),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new ApiError("Sign-in could not be refreshed")), TOKEN_TIMEOUT_MS);
+        timer = setTimeout(() => reject(new ApiError("Sign-in could not be refreshed")), timeout);
       }),
     ]);
   } finally {
@@ -88,7 +86,16 @@ const TIMEOUT_MS = 15000;
 
 export async function requestJson(
   path: string,
-  options: { auth?: boolean; query?: Record<string, string | undefined>; baseUrl?: string } = {},
+  options: {
+    /** "optional": send the token when it is at hand, but never fail or wait long for it. */
+    auth?: boolean | "optional";
+    /** Use this access token instead of asking for one. */
+    token?: string;
+    method?: "GET" | "PUT";
+    body?: unknown;
+    query?: Record<string, string | undefined>;
+    baseUrl?: string;
+  } = {},
 ): Promise<unknown> {
   const base = (options.baseUrl ?? apiBaseUrl()).replace(/\/+$/, "");
   const params = new URLSearchParams();
@@ -98,15 +105,14 @@ export async function requestJson(
   const qs = params.toString();
   const url = base + path + (qs ? "?" + qs : "");
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (options.auth) {
-    const token = await currentToken();
-    if (token) headers.Authorization = "Bearer " + token;
-  }
+  const token = options.token ?? (options.auth === "optional" ? await currentToken(2500).catch(() => null) : options.auth ? await currentToken() : null);
+  if (token) headers.Authorization = "Bearer " + token;
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
   const doFetch = fetchImpl ?? fetch;
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), TIMEOUT_MS) : null;
   try {
-    const res = await doFetch(url, { headers, signal: controller?.signal });
+    const res = await doFetch(url, { method: options.method ?? "GET", headers, body: options.body === undefined ? undefined : JSON.stringify(options.body), signal: controller?.signal });
     const type = res.headers?.get?.("content-type") ?? "";
     const foreign = !!type && !type.includes("json");
     if (!res.ok) throw new ApiError("HTTP " + res.status + " for " + path, res.status, foreign);
@@ -353,11 +359,11 @@ export function normalizeLibrary(raw: unknown, base = apiBaseUrl()): LibraryEntr
 
 /* ------------------------------------------------------------------ fallbacks */
 
-/** The catalogue inside the app: the last `npm run refresh-catalog`, or the hand-kept lists if that never ran. */
+/** The catalogue inside the app, as of the last `npm run sync-fallback-catalog`. */
 export function bundledCatalog(): CatalogBook[] {
-  if (liveCatalog.length) return normalizeCatalog(liveCatalog);
-  return [...(builtinCatalog as CatalogBook[]), ...(publishedCatalog as CatalogBook[])].map(polishBook);
+  return normalizeCatalog(fallbackCatalog.books);
 }
+export const BUNDLED_CATALOG_DATE = fallbackCatalog.generatedAt;
 
 const bundledSamples: Record<string, unknown> = {
   akhdari: sampleAkhdari,
@@ -379,20 +385,12 @@ export type CatalogResult = { books: CatalogBook[]; source: DataSource; note?: s
 export async function fetchCatalog(options: { baseUrl?: string } = {}): Promise<CatalogResult> {
   for (const path of ["/api/mobile/v1/catalog", "/api/mobile/v1/catalogue"]) {
     try {
-      const books = normalizeCatalog(await requestJson(path, { auth: true, baseUrl: options.baseUrl }), options.baseUrl);
+      const books = normalizeCatalog(await requestJson(path, { auth: "optional", baseUrl: options.baseUrl }), options.baseUrl);
       if (books.length) return { books, source: "api" };
     } catch (error) {
       // Try the other spelling only when this one does not exist; otherwise go straight to the fallback.
       if (!(error instanceof ApiError) || error.status !== 404) break;
     }
-  }
-  // Fallback: bundled built-in shelf + the live public published-books list (or its bundled snapshot).
-  const builtin = (builtinCatalog as CatalogBook[]).map(polishBook);
-  try {
-    const published = normalizeCatalog(await requestJson("/api/published-books", { baseUrl: options.baseUrl }), options.baseUrl);
-    if (published.length) return { books: [...builtin, ...published], source: "fallback", note: "mobile-api-unavailable" };
-  } catch {
-    // offline
   }
   return { books: bundledCatalog(), source: "fallback", note: "offline" };
 }

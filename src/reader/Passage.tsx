@@ -1,14 +1,15 @@
 import React, { memo, useRef } from "react";
-import { StyleSheet, Text, View, type LayoutChangeEvent, type TextStyle } from "react-native";
+import { StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { BookContent, Edition } from "../api/types";
 import type { RowMeasure, Segment } from "../lib/paginate";
 import { chapterTitle, passageView, type ReaderRow } from "../lib/readerModel";
-import { lineHeightFactor, type ReaderPalette, type ReaderSettings } from "../lib/readerSettings";
+import { type ReaderPalette, type ReaderSettings } from "../lib/readerSettings";
 import { hasArabic, stripVowels } from "../lib/search";
 import type { Highlight } from "../storage/localStore";
 import { useSettings } from "../state/AppProviders";
 import { fonts } from "../theme/type";
+import { bodyStyle, type BodyStyle } from "./bodyStyle";
 import { HIGHLIGHT_FILL } from "./types";
 
 /** Space under each passage. */
@@ -71,31 +72,25 @@ export const PassageContent = memo(function PassageContent({
   onMeasure?: (m: RowMeasure) => void;
 }) {
   const view = passageView(row.passage, language, { vowels: settings.vowels, mode: settings.mode });
-  const factor = lineHeightFactor(settings.lineSpacing);
-  const small = Math.max(12, settings.translationSize - 3);
+  const latin = bodyStyle(settings, false);
+  const arabic = bodyStyle(settings, true);
 
-  type Run = { text: React.ReactNode; style: TextStyle & { lineHeight: number }; keep?: boolean } | { cells: string[]; head: boolean };
+  type Run = { text: React.ReactNode; style: BodyStyle; keep?: boolean } | { cells: string[]; head: boolean };
   const runs: Run[] = [];
   if (view.heading) {
-    const arabic = hasArabic(view.heading);
-    const size = arabic ? settings.arabicSize : settings.translationSize + 2;
+    const isArabic = hasArabic(view.heading);
+    const size = isArabic ? settings.arabicSize + 2 : settings.translationSize + 2;
     runs.push({
-      text: view.heading,
+      text: view.heading.replace(/\*/g, ""),
       keep: true,
-      style: { fontFamily: arabic ? fonts.arabicBold : fonts.serifBold, color: palette.text, fontSize: size, lineHeight: Math.round(size * (arabic ? 1.8 : 1.5)), textAlign: arabic ? "right" : "left", writingDirection: arabic ? "rtl" : "ltr", marginBottom: 4 },
+      style: { fontFamily: isArabic ? fonts.arabicBold : fonts.serifBold, color: palette.text, fontSize: size, lineHeight: Math.round(size * (isArabic ? 1.8 : 1.5)), textAlign: isArabic ? "right" : "left", writingDirection: isArabic ? "rtl" : "ltr", marginBottom: 4 },
     });
   }
-  if (view.arabic) {
-    runs.push({
-      text: view.arabic,
-      // Generous line height so vowel marks never touch the line above or below.
-      style: { fontFamily: fonts.arabic, color: palette.text, fontSize: settings.arabicSize, lineHeight: Math.round(settings.arabicSize * factor), textAlign: "right", writingDirection: "rtl" },
-    });
-  }
+  if (view.lead) runs.push({ text: inline(view.lead), style: { ...(hasArabic(view.lead) ? arabic : latin), color: palette.text } });
+  if (view.arabic) runs.push({ text: view.arabic, style: { ...arabic, color: palette.text } });
   if (view.rows) {
     view.rows.forEach((cells, i) => runs.push({ cells, head: i === 0 }));
   } else if (view.english) {
-    const size = settings.translationSize;
     runs.push({
       text: (
         <>
@@ -103,27 +98,14 @@ export const PassageContent = memo(function PassageContent({
           {inline(view.english)}
         </>
       ),
-      style: {
-        fontFamily: fonts.serif,
-        color: view.arabic ? palette.secondary : palette.text,
-        fontSize: size,
-        lineHeight: Math.round(size * (factor - 0.35)),
-        marginTop: view.arabic ? 6 : 0,
-        textAlign: view.signature ? "right" : "left",
-        writingDirection: "ltr",
-      },
+      style: { ...latin, color: view.arabic ? palette.secondary : palette.text, marginTop: view.arabic ? 6 : 0, ...(view.signature ? { textAlign: "right" } : null) },
     });
   }
   if (view.references?.length) {
-    runs.push({ text: view.references.map((r) => `${r.surah} ${r.ayah}`).join(" · "), style: { color: palette.muted, fontSize: small, lineHeight: Math.round(small * 1.6), textAlign: "right", marginTop: 4 } });
+    runs.push({ text: view.references.map((r) => `${r.surah} ${r.ayah}`).join(" · "), style: { ...latin, color: palette.muted, textAlign: "right", marginTop: 4 } });
   }
   for (const note of view.notes ?? []) {
-    const arabic = hasArabic(note);
-    const size = arabic ? small + 3 : small;
-    runs.push({
-      text: inline(note),
-      style: { fontFamily: arabic ? fonts.arabic : fonts.serifItalic, color: palette.muted, fontSize: size, lineHeight: Math.round(size * (arabic ? 1.8 : 1.5)), marginTop: 4, textAlign: arabic ? "right" : "left", writingDirection: arabic ? "rtl" : "ltr" },
-    });
+    runs.push({ text: inline(note), style: { ...(hasArabic(note) ? arabic : { ...latin, fontFamily: fonts.serifItalic }), color: palette.muted, marginTop: 4 } });
   }
 
   const measure = useRowMeasure(runs.length, onMeasure);
@@ -134,14 +116,14 @@ export const PassageContent = memo(function PassageContent({
         "cells" in run ? (
           <View key={i} onLayout={measure.run(i, 0)} style={[styles.tableRow, { borderColor: palette.line, borderTopWidth: run.head ? 1 : 0, backgroundColor: run.head ? palette.highlight : "transparent" }]}>
             {run.cells.map((cell, j) => (
-              <Text key={j} allowFontScaling={false} style={{ flex: 1, color: palette.text, fontSize: small + 1, lineHeight: Math.round(small * 1.6), padding: 8, fontFamily: run.head ? fonts.serifBold : fonts.serif }}>
+              <Text key={j} allowFontScaling={false} style={{ flex: 1, color: palette.text, fontSize: latin.fontSize, lineHeight: latin.lineHeight, padding: 8, fontFamily: run.head ? fonts.serifBold : fonts.serif }}>
                 {cell}
               </Text>
             ))}
           </View>
         ) : (
           // The reader has its own text sizes, well beyond the system's, so system scaling is off here.
-          <Text key={i} allowFontScaling={false} onLayout={measure.run(i, run.style.lineHeight, run.keep)} style={run.style}>
+          <Text key={i} allowFontScaling={false} android_hyphenationFrequency="normal" onLayout={measure.run(i, run.style.lineHeight, run.keep)} style={run.style}>
             {run.text}
           </Text>
         ),

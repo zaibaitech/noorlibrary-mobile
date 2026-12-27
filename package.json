@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "build:preview:android": "eas build --platform android --profile preview",
-    "refresh-catalog": "node scripts/refresh-catalog.mjs"
+    "sync-fallback-catalog": "node scripts/sync-fallback-catalog.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/literata": "^0.4.3",

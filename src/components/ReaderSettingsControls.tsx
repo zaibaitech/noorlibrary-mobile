@@ -17,9 +17,11 @@ type Props = {
   showMode?: boolean;
   showVowels?: boolean;
   showArabicSize?: boolean;
+  /** The book on screen is Arabic, so unjustified text is flush right. */
+  arabicBook?: boolean;
 };
 
-export function ReaderSettingsControls({ settings, onChange, palette, showMode = true, showVowels = true, showArabicSize = true }: Props) {
+export function ReaderSettingsControls({ settings, onChange, palette, showMode = true, showVowels = true, showArabicSize = true, arabicBook = false }: Props) {
   const { t, isRTL } = useSettings();
   const set = <K extends keyof ReaderSettings>(key: K, value: ReaderSettings[K]) => onChange({ ...settings, [key]: value });
   const segment = { track: palette.line, thumb: palette.accent, text: palette.text, activeText: palette.accentText };
@@ -58,6 +60,17 @@ export function ReaderSettingsControls({ settings, onChange, palette, showMode =
             { value: "compact", label: t("spacingCompact") },
             { value: "normal", label: t("spacingNormal") },
             { value: "relaxed", label: t("spacingRelaxed") },
+          ]}
+        />
+      </Row>
+      <Row label={t("alignment")} palette={palette}>
+        <Segmented
+          colors={segment}
+          value={settings.alignment}
+          onChange={(v) => set("alignment", v)}
+          options={[
+            { value: "justify", label: t("alignJustified") },
+            { value: "start", label: arabicBook ? t("alignRight") : t("alignLeft") },
           ]}
         />
       </Row>

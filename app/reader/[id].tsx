@@ -11,6 +11,7 @@ import { ReaderSettingsControls } from "../../src/components/ReaderSettingsContr
 import { Button, EmptyState, IconButton, Sheet } from "../../src/components/ui";
 import { percentRead } from "../../src/lib/access";
 import { MALIKI_PATH } from "../../src/lib/curation";
+import { passageUrl } from "../../src/lib/links";
 import { buildRows, chapterTitle, countUnits, searchablePassages, type ReaderRow } from "../../src/lib/readerModel";
 import { chapterMinutes } from "../../src/lib/readingTime";
 import { resolvePalette, type ReaderPalette } from "../../src/lib/readerSettings";
@@ -27,6 +28,7 @@ import {
   getBookmarks,
   getHighlights,
   getProgress,
+  onReadingChange,
   markBookOpened,
   removeHighlight,
   saveHighlight,
@@ -34,13 +36,14 @@ import {
   toggleBookmark,
   type Bookmark,
   type Highlight,
+  type ReadingProgress,
 } from "../../src/storage/localStore";
 import { rowDir, TOUCH } from "../../src/theme/layout";
 import { textStyle, type } from "../../src/theme/type";
 
 type Panel = null | "display" | "contents" | "search";
 type Tab = "contents" | "bookmarks" | "notes";
-type Loaded = { book: CatalogBook; content: BookContent; start: { chapterIndex: number; unitId?: string; fraction?: number }; knownPercent: number };
+type Loaded = { book: CatalogBook; content: BookContent; start: { chapterIndex: number; unitId?: string; fraction?: number }; knownPercent: number; /** Opened at a place that is already saved, or at a shared passage. */ resumed: boolean };
 
 /** After this long a saved copy is checked against the service, in the background. */
 const REFRESH_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
@@ -48,7 +51,7 @@ const REFRESH_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 const mainText = (p: PassageTarget["passage"]) => p.arabicVowelled ?? p.arabic ?? p.text ?? p.translation ?? "";
 
 export default function ReaderScreen() {
-  const params = useLocalSearchParams<{ id: string; edition?: string }>();
+  const params = useLocalSearchParams<{ id: string; edition?: string; passage?: string }>();
   const id = params.id;
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -71,6 +74,10 @@ export default function ReaderScreen() {
   const [flash, setFlash] = useState<string | null>(null);
   const view = useRef<ReaderHandle>(null);
   const turn = useRef(0);
+  /** The page the book opened at. Looking at it is not reading on, so it is not saved as a new place. */
+  const openedAt = useRef<string | null>(null);
+  /** A more recent place that arrived from another device while this book was open. */
+  const [newer, setNewer] = useState<ReadingProgress | null>(null);
   const palette = resolvePalette(settings.theme, dark);
   const chromeAnim = useRef(new Animated.Value(0)).current;
 
@@ -80,7 +87,7 @@ export default function ReaderScreen() {
 
   /* ---------------------------------------------------------------- loading */
 
-  const load = async (wantedEdition?: Edition) => {
+  const load = async (wantedEdition?: Edition, wantedPassage?: string) => {
     const now = ++turn.current;
     const stale = () => now !== turn.current;
     setFailure(null);
@@ -114,25 +121,29 @@ export default function ReaderScreen() {
     if (stale()) return;
     if (!content.chapters.length) return setFailure("unavailable");
 
-    const resume = place && place.edition === edition ? place : null;
+    const shared = wantedPassage ? content.chapters.findIndex((c) => c.units.some((u) => u.id === wantedPassage)) : -1;
+    const resume = shared < 0 && place && place.edition === edition ? place : null;
     const byUnit = resume?.unitId ? content.chapters.findIndex((c) => c.units.some((u) => u.id === resume.unitId)) : -1;
     const byChapter = resume ? content.chapters.findIndex((c) => c.id === resume.chapterId) : -1;
     setBookmarks(marks);
     setHighlights(notes);
-    setLoaded({ book, content, knownPercent: resume?.percent ?? 0, start: byUnit >= 0 ? { chapterIndex: byUnit, unitId: resume!.unitId, fraction: resume!.fraction } : { chapterIndex: Math.max(0, byChapter) } });
+    openedAt.current = null;
+    setNewer(null);
+    const start = shared >= 0 ? { chapterIndex: shared, unitId: wantedPassage } : byUnit >= 0 ? { chapterIndex: byUnit, unitId: resume!.unitId, fraction: resume!.fraction } : { chapterIndex: Math.max(0, byChapter) };
+    setLoaded({ book, content, knownPercent: resume?.percent ?? 0, start, resumed: shared >= 0 || !!resume });
     void markBookOpened({ bookId: id, edition, title: book.title, titleAr: book.titleAr, author: book.author, coverUrl: book.coverUrl, paid: book.paid });
   };
 
   const canLoad = !!id && authReady && settingsReady && books.length > 0;
   useEffect(() => {
-    if (canLoad) void load(params.edition === "ar" || params.edition === "en" ? params.edition : undefined);
+    if (canLoad) void load(params.edition === "ar" || params.edition === "en" ? params.edition : undefined, params.passage);
     const token = turn;
     return () => {
       token.current++;
     };
     // Once per book; later catalogue refreshes must not reload the page being read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, canLoad]);
+  }, [id, canLoad, params.passage]);
 
   /* ---------------------------------------------------------------- derived */
 
@@ -160,6 +171,10 @@ export default function ReaderScreen() {
 
   useEffect(() => {
     if (!position || !content || !loaded) return;
+    const here = `${position.unitId}|${position.fraction ?? 0}`;
+    if (openedAt.current === null) openedAt.current = loaded.resumed ? here : "";
+    if (openedAt.current === here) return;
+    openedAt.current = "";
     const timer = setTimeout(() => {
       void saveProgress({
         bookId: id,
@@ -174,6 +189,23 @@ export default function ReaderScreen() {
     }, 500);
     return () => clearTimeout(timer);
   }, [position, content, loaded, id, percent, excerpt]);
+
+  // Changes synced from another device while the book is open.
+  const reading = useRef({ edition, unitId: position?.unitId });
+  reading.current = { edition, unitId: position?.unitId };
+  useEffect(
+    () =>
+      onReadingChange((change) => {
+        if (change !== "remote") return;
+        void Promise.all([getBookmarks(id), getHighlights(id), getProgress(id)]).then(([marks, notes, place]) => {
+          setBookmarks(marks);
+          setHighlights(notes);
+          // Synced records are clean; one waiting to be sent is this device's own place.
+          if (place?.dirty === false && place.edition === reading.current.edition && place.unitId && place.unitId !== reading.current.unitId) setNewer(place);
+        });
+      }),
+    [id],
+  );
 
   const locate = useCallback((unitId: string) => chapters.findIndex((rows) => rows.some((r) => r.kind === "passage" && r.passage.id === unitId)), [chapters]);
   const jump = (unitId: string) => {
@@ -312,6 +344,26 @@ export default function ReaderScreen() {
         </View>
       </Animated.View>
 
+      {newer && locate(newer.unitId) >= 0 ? (
+        <View style={[styles.newer, { top: insets.top + 60, backgroundColor: palette.surface, borderColor: palette.line, flexDirection: rowDir(isRTL) }]} accessibilityLiveRegion="polite">
+          <Text style={[type.caption, { color: palette.text, flex: 1, textAlign: isRTL ? "right" : "left" }]}>
+            {t("newerPlace")} ({Math.round(newer.percent)}%)
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={8}
+            style={styles.newerAction}
+            onPress={() => {
+              view.current?.goTo(locate(newer.unitId), newer.unitId);
+              setNewer(null);
+            }}
+          >
+            <Text style={[type.label, { color: palette.accent }]}>{t("goThere")}</Text>
+          </Pressable>
+          <IconButton icon="close" size={20} label={t("close")} color={palette.muted} onPress={() => setNewer(null)} />
+        </View>
+      ) : null}
+
       <Sheet visible={panel === "display"} onClose={() => setPanel(null)} colors={palette} title={t("aaTitle")}>
         {book.editions.length > 1 ? (
           <Segmented
@@ -324,7 +376,7 @@ export default function ReaderScreen() {
             options={book.editions.map((e) => ({ value: e, label: e === "ar" ? t("editionArabic") : t("editionEnglish") }))}
           />
         ) : null}
-        <ReaderSettingsControls settings={settings} onChange={setSettings} palette={palette} showMode={content.hasTranslation} showVowels={content.language === "ar"} showArabicSize={content.language === "ar"} />
+        <ReaderSettingsControls settings={settings} onChange={setSettings} palette={palette} showMode={content.hasTranslation} showVowels={content.language === "ar"} showArabicSize={content.language === "ar"} arabicBook={content.language === "ar"} />
       </Sheet>
 
       <Sheet visible={panel === "contents"} onClose={() => setPanel(null)} colors={palette} title={title}>
@@ -379,7 +431,7 @@ export default function ReaderScreen() {
       <PassageSheet
         text={passage ? mainText(passage.passage) : null}
         shareText={shareText}
-        source={[title, passageChapter ? chapterTitle(passageChapter, content.language, arabicUi) : "", t("appName")].filter(Boolean).join(", ")}
+        source={[title, passageChapter ? chapterTitle(passageChapter, content.language, arabicUi) : "", t("appName")].filter(Boolean).join(", ") + (passage ? `\n${passageUrl(id, edition, passage.passage.id)}` : "")}
         highlight={passage ? highlightMap.get(passage.passage.id) : undefined}
         bookmarked={!!passage && bookmarkSet.has(passage.passage.id)}
         palette={palette}
@@ -488,6 +540,8 @@ function EndCard({ book, content, palette, excerpt, onRetry }: { book: CatalogBo
 }
 
 const styles = StyleSheet.create({
+  newer: { position: "absolute", left: 16, right: 16, maxWidth: 560, alignSelf: "center", borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, paddingHorizontal: 14, alignItems: "center", gap: 6, elevation: 4 },
+  newerAction: { minHeight: 48, justifyContent: "center" },
   topBar: { position: "absolute", top: 0, left: 0, right: 0, alignItems: "center", paddingHorizontal: 6, paddingBottom: 2, borderBottomWidth: StyleSheet.hairlineWidth },
   bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
   place: { alignItems: "center", gap: 12 },

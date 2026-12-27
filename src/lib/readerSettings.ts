@@ -5,6 +5,9 @@ export type LineSpacing = "compact" | "normal" | "relaxed";
 /** Turn pages, or scroll the whole book. */
 export type ReaderLayout = "pages" | "scroll";
 
+/** "start" is flush left for English and flush right for Arabic. */
+export type TextAlignment = "justify" | "start";
+
 export type ReaderSettings = {
   layout: ReaderLayout;
   theme: ReaderTheme;
@@ -13,6 +16,7 @@ export type ReaderSettings = {
   vowels: boolean;
   mode: DisplayMode;
   lineSpacing: LineSpacing;
+  alignment: TextAlignment;
 };
 
 export const ARABIC_SIZE = { min: 18, max: 44, step: 2 };
@@ -26,6 +30,7 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   vowels: true,
   mode: "both",
   lineSpacing: "normal",
+  alignment: "justify",
 };
 
 const themes: ReaderTheme[] = ["light", "sepia", "dark", "system"];
@@ -46,6 +51,7 @@ export function sanitizeReaderSettings(raw: unknown): ReaderSettings {
     vowels: typeof r.vowels === "boolean" ? r.vowels : DEFAULT_READER_SETTINGS.vowels,
     mode: modes.includes(r.mode as DisplayMode) ? (r.mode as DisplayMode) : DEFAULT_READER_SETTINGS.mode,
     lineSpacing: spacings.includes(r.lineSpacing as LineSpacing) ? (r.lineSpacing as LineSpacing) : DEFAULT_READER_SETTINGS.lineSpacing,
+    alignment: r.alignment === "start" ? "start" : DEFAULT_READER_SETTINGS.alignment,
   };
 }
 

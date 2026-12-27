@@ -17,7 +17,7 @@ export function StaleNotice() {
   const theme = useAppTheme();
   const { staleSince, refreshing, refresh } = useLibrary();
   if (!staleSince) return null;
-  const text = staleSince === "bundled" ? t("offlineNotice") : t("offlineNoticeDated", { date: formatDate(staleSince, language) });
+  const text = t("offlineNoticeDated", { date: formatDate(staleSince, language) });
   return (
     <View style={[styles.box, { backgroundColor: theme.sunken, flexDirection: rowDir(isRTL) }]} accessibilityLiveRegion="polite">
       <Ionicons name="cloud-offline-outline" size={20} color={theme.muted} />

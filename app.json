@@ -24,7 +24,11 @@
       "infoPlist": {
         "CFBundleDisplayName": "Noor Library",
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "buildNumber": "2",
+      "associatedDomains": [
+        "applinks:www.noorlibrary.app"
+      ]
     },
     "android": {
       "adaptiveIcon": {
@@ -42,6 +46,34 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "versionCode": 2,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "www.noorlibrary.app",
+              "pathPrefix": "/book/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.noorlibrary.app",
+              "pathPrefix": "/books/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.noorlibrary.app",
+              "pathPrefix": "/author/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
       ]
     },
     "web": {
@@ -53,7 +85,8 @@
       "expo-router",
       "expo-secure-store",
       "expo-font",
-      "./plugins/withoutSystemRtl"
+      "./plugins/withoutSystemRtl",
+      "./plugins/withNoorSupabase"
     ],
     "experiments": {
       "typedRoutes": false

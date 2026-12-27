@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, I18nManager, useColorScheme } from "react-native";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
+import { supabaseConfig } from "../auth/supabaseProject";
 import { secureSessionStorage } from "../auth/secureStorage";
 import { setTokenProvider } from "../api/mobileApi";
 import {
@@ -106,12 +107,11 @@ export function useSettings() {
 
 /* ---------------------------------------------------------------- auth */
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+const config = supabaseConfig(process.env.EXPO_PUBLIC_SUPABASE_URL, process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY);
 
 export const supabase: SupabaseClient | null =
-  supabaseUrl && supabaseAnonKey && !supabaseUrl.includes("your-project")
-    ? createClient(supabaseUrl, supabaseAnonKey, {
+  config
+    ? createClient(config.url, config.key, {
         auth: {
           storage: secureSessionStorage,
           autoRefreshToken: true,

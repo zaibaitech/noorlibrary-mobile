@@ -52,6 +52,7 @@ export function PassageSheet({ text, shareText, source, highlight, bookmarked, p
           onChangeText={setNote}
           autoFocus
           multiline
+          maxLength={10000}
           placeholder={t("notePlaceholder")}
           placeholderTextColor={palette.muted}
           accessibilityLabel={t("note")}

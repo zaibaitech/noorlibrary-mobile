@@ -7,6 +7,7 @@ import { Button, ListRow, ScreenHeader, Sheet } from "../../src/components/ui";
 import { formatDate } from "../../src/components/StaleNotice";
 import { PRIVACY_URL } from "../../src/lib/links";
 import { useAuth, useSettings } from "../../src/state/AppProviders";
+import { useSync } from "../../src/state/SyncProvider";
 import { useLibrary } from "../../src/state/LibraryProvider";
 import { formatBytes } from "../../src/storage/downloads";
 import { GUTTER, radius } from "../../src/theme/layout";
@@ -19,6 +20,7 @@ export default function AccountScreen() {
   const router = useRouter();
   const { account, configured, signOut } = useAuth();
   const { entries, saved, remove, staleSince } = useLibrary();
+  const sync = useSync();
   const [sheet, setSheet] = useState<null | "signOut" | "downloads" | "delete">(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -39,6 +41,21 @@ export default function AccountScreen() {
           <Text style={[type.caption, { color: theme.muted }, align]}>{t("signedInAs")}</Text>
           <Text style={[type.label, { color: theme.text, fontSize: 17, lineHeight: 24 }, align]}>{account.email}</Text>
           <Text style={[type.caption, { color: theme.muted, marginTop: 4 }, align]}>{t(entries.length === 1 ? "booksOnAccountOne" : "booksOnAccount", { n: entries.length })}</Text>
+          <View style={{ height: 6 }} />
+          <ListRow
+            icon={sync.status === "synced" ? "cloud-done-outline" : "sync-outline"}
+            label={t("syncTitle")}
+            detail={
+              sync.status === "syncing"
+                ? t("syncing")
+                : sync.status === "unsupported"
+                  ? t("syncUnsupported")
+                  : sync.status === "synced" && sync.lastSyncedAt
+                    ? t("syncedAt", { date: new Date(sync.lastSyncedAt).toLocaleString(language === "ar" ? "ar" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) })
+                    : t("syncPending")
+            }
+            onPress={sync.status === "syncing" ? undefined : () => void sync.syncNow()}
+          />
         </Card>
       ) : (
         <SignInCard configured={configured} />
@@ -68,7 +85,7 @@ export default function AccountScreen() {
 
       <Text style={[type.caption, { color: theme.muted, textAlign: "center", marginTop: 24 }]}>
         {t("appName")} {Constants.expoConfig?.version ?? ""}
-        {staleSince && staleSince !== "bundled" ? ` · ${t("lastUpdated", { date: formatDate(staleSince, language) })}` : ""}
+        {staleSince ? ` · ${t("lastUpdated", { date: formatDate(staleSince, language) })}` : ""}
       </Text>
 
       <Sheet visible={sheet === "signOut"} onClose={close} title={t("signOut")}>

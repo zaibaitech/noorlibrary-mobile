@@ -2,6 +2,7 @@ import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo
 import { ActivityIndicator, Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 import { pageForAnchor, paginate, type Page, type RowMeasure } from "../lib/paginate";
 import { chapterTitle } from "../lib/readerModel";
+import { swipeStep, tapStep } from "../lib/turning";
 import { passageMinutes } from "../lib/readingTime";
 import { useSettings } from "../state/AppProviders";
 import { rowDir } from "../theme/layout";
@@ -34,8 +35,8 @@ export const PagedReader = forwardRef<ReaderHandle, ReaderViewProps>(function Pa
   useImperativeHandle(ref, () => ({ goTo: (chapter, unitId) => inner.current?.go(placeOf(chapter, unitId)) }), [placeOf]);
 
   // Anything that moves a line break starts a fresh set of pages, at the same place in the text.
-  const { arabicSize, translationSize, lineSpacing, mode, vowels } = settings;
-  const layoutKey = [size?.width, size?.height, arabicSize, translationSize, lineSpacing, mode, vowels, content.edition].join("|");
+  const { arabicSize, translationSize, lineSpacing, alignment, mode, vowels } = settings;
+  const layoutKey = [size?.width, size?.height, arabicSize, translationSize, lineSpacing, alignment, mode, vowels, content.edition].join("|");
 
   return (
     <View
@@ -56,7 +57,8 @@ type Spot = { chapter: number; page: number };
 const Pages = forwardRef<{ go: (place: Place) => void }, PagesProps>(function Pages(props, ref) {
   const { content, chapters, settings, palette, arabicUi, size, insets, onPosition, onTap, badge, place: saved } = props;
   const { t, isRTL } = useSettings();
-  const direction = turnsRtl(content.language) ? -1 : 1;
+  const rtl = turnsRtl(content.language);
+  const direction = rtl ? -1 : 1;
   const column = Math.min(MAX_COLUMN, size.width - MARGIN * 2);
   const pageHeight = Math.max(120, size.height - insets.top - insets.bottom - HEADER - FOOTER);
 
@@ -150,9 +152,8 @@ const Pages = forwardRef<{ go: (place: Place) => void }, PagesProps>(function Pa
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.4,
       onPanResponderMove: (_, g) => x.setValue(-live.current.slot * size.width * direction + g.dx),
       onPanResponderRelease: (_, g) => {
-        const moved = -g.dx * direction;
-        const flung = Math.abs(g.vx) > 0.35;
-        if (Math.abs(moved) > size.width * 0.22 || (flung && Math.abs(moved) > 20)) live.current.turn(moved > 0 ? 1 : -1);
+        const step = swipeStep(g.dx, g.vx, size.width, rtl);
+        if (step) live.current.turn(step);
         else live.current.settle(live.current.slot);
       },
       onPanResponderTerminate: () => live.current.settle(live.current.slot),
@@ -161,9 +162,8 @@ const Pages = forwardRef<{ go: (place: Place) => void }, PagesProps>(function Pa
   ).current;
 
   const onPress = (e: GestureResponderEvent) => {
-    const at = e.nativeEvent.pageX / size.width;
-    if (at > 0.72) turn(direction === 1 ? 1 : -1);
-    else if (at < 0.28) turn(direction === 1 ? -1 : 1);
+    const step = tapStep(e.nativeEvent.pageX / size.width, rtl);
+    if (step) turn(step);
     else onTap();
   };
 

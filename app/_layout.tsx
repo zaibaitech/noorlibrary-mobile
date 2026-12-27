@@ -13,6 +13,7 @@ import { Literata_400Regular_Italic } from "@expo-google-fonts/literata/400Regul
 import { Literata_600SemiBold } from "@expo-google-fonts/literata/600SemiBold";
 import { AuthProvider, SettingsProvider } from "../src/state/AppProviders";
 import { LibraryProvider } from "../src/state/LibraryProvider";
+import { SyncProvider } from "../src/state/SyncProvider";
 import { useAppTheme } from "../src/theme/useAppTheme";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -51,7 +52,9 @@ export default function RootLayout() {
         <SettingsProvider>
           <AuthProvider>
             <LibraryProvider>
-              <RootStack />
+              <SyncProvider>
+                <RootStack />
+              </SyncProvider>
             </LibraryProvider>
           </AuthProvider>
         </SettingsProvider>
