@@ -8,6 +8,8 @@ import { DEFAULT_READER_SETTINGS, sanitizeReaderSettings } from "../src/lib/read
 import { swipeStep, tapStep } from "../src/lib/turning";
 import { bodyStyle } from "../src/reader/bodyStyle";
 
+jest.mock("react-native", () => ({ Platform: { OS: "android" }, PixelRatio: { get: () => 2.625, roundToNearestPixel: (n: number) => Math.round(n * 2.625) / 2.625 } }));
+
 describe("page turning", () => {
   it("English: right or a swipe to the left goes on", () => {
     expect([tapStep(0.9, false), tapStep(0.1, false), tapStep(0.5, false)]).toEqual([1, -1, 0]);

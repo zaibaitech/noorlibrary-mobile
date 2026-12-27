@@ -55,6 +55,11 @@ export function sanitizeReaderSettings(raw: unknown): ReaderSettings {
   };
 }
 
+/** Arabic needs more: vowelled letters reach almost 1.3 em up and 0.8 em down, and must not touch the next line. */
+export function arabicLineHeightFactor(spacing: LineSpacing): number {
+  return spacing === "compact" ? 1.9 : spacing === "relaxed" ? 2.35 : 2.1;
+}
+
 export function lineHeightFactor(spacing: LineSpacing): number {
   return spacing === "compact" ? 1.7 : spacing === "relaxed" ? 2.3 : 2.0;
 }

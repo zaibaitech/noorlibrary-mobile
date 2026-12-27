@@ -1,4 +1,4 @@
-import { pageForAnchor, paginate, type RowMeasure } from "../src/lib/paginate";
+import { pageForAnchor, paginate, textAreaHeight, wholePixelLine, type RowMeasure } from "../src/lib/paginate";
 
 const text = (lines: number, lh = 20, gap = 10): RowMeasure => ({ height: lines * lh + gap, segments: [{ y: 0, height: lines * lh, lines }] });
 
@@ -40,5 +40,64 @@ describe("paginate", () => {
     const rows = [text(3), text(40), text(9)];
     const pages = paginate(rows, 130);
     pages.forEach((page, i) => expect(pageForAnchor(pages, rows, page[0].row, page[0].from / rows[page[0].row].height)).toBe(i));
+  });
+});
+
+describe("page breaks on real screens", () => {
+  /* Android lays every line out at a whole number of pixels, rounded up. */
+  const android = (lines: number, lineHeight: number, density: number, drop = 0): RowMeasure => {
+    const height = (lines * Math.ceil(Math.fround(lineHeight * density))) / density;
+    return { height: height + 16, segments: [{ y: 0, height, lines: Math.max(1, Math.round(height / lineHeight)), drop }] };
+  };
+  const densities = [1.5, 1.75, 2, 2.625, 2.75, 2.8125, 3, 3.5];
+  const sizes = Array.from({ length: 32 }, (_, i) => i + 13);
+
+  it("counts lines exactly at every text size, spacing and density", () => {
+    // What used to go wrong: 28 dp is 73.5 pixels, which Android makes 74.
+    expect(android(90, 28, 2.625).segments[0].lines).not.toBe(90);
+    for (const d of densities)
+      for (const size of sizes)
+        for (const factor of [1.35, 1.65, 1.95, 1.9, 2.1, 2.35]) {
+          const line = wholePixelLine(size * factor, d, true);
+          for (const n of [1, 30, 90, 400]) expect(android(n, line, d).segments[0].lines).toBe(n);
+        }
+  });
+
+  it("cuts only between lines and carries every line over exactly once", () => {
+    for (const d of densities)
+      for (const size of [13, 17, 22, 30, 44])
+        for (const [factor, dropped] of [[1.65, 0], [2.1, 0.1]]) {
+          const line = wholePixelLine(size * factor, d, true);
+          const step = Math.round(line * d) / d;
+          const drop = Math.round(size * dropped * d) / d;
+          const height = textAreaHeight(611.3, line, drop);
+          expect(height).toBeLessThanOrEqual(611.3);
+          expect(Math.abs((height - drop) / line - Math.round((height - drop) / line))).toBeLessThan(1e-6);
+          const rows = [3, 120, 1, 47].map((n) => android(n, line, d, drop));
+          const seen: number[][] = rows.map(() => []);
+          for (const page of paginate(rows, height)) {
+            let used = 0;
+            for (const s of page) {
+              const text = rows[s.row].segments[0].height;
+              const lineAt = (y: number) => (y === 0 ? 0 : (y - drop) / step);
+              const first = lineAt(s.from);
+              const last = s.to > text ? text / step : lineAt(s.to);
+              expect(Math.abs(first - Math.round(first))).toBeLessThan(0.02);
+              expect(Math.abs(last - Math.round(last))).toBeLessThan(0.02);
+              for (let i = Math.round(first); i < Math.round(last); i++) seen[s.row].push(i);
+              used += Math.min(s.to, text + drop) - s.from;
+            }
+            expect(used).toBeLessThanOrEqual(height + 0.6);
+          }
+          expect(seen.map((l) => l.length)).toEqual([3, 120, 1, 47]);
+          seen.forEach((lines) => lines.forEach((l, i) => expect(l).toBe(i)));
+        }
+  });
+
+  it("divides a table row only when it is taller than a page, between its lines", () => {
+    const tableRow = (lines: number): RowMeasure => ({ height: lines * 20 + 16, segments: [{ y: 0, height: lines * 20 + 16, lines: 1, inner: { top: 8, lineHeight: 20 } }] });
+    expect(paginate([text(2), tableRow(3)], 100)).toHaveLength(2);
+    const pages = paginate([tableRow(12)], 100);
+    expect(pages.map(([s]) => [s.from, s.to])).toEqual([[0, 88], [88, 188], [188, 256]]);
   });
 });

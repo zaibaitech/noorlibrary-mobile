@@ -3,17 +3,18 @@ import { StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { BookContent, Edition } from "../api/types";
 import type { RowMeasure, Segment } from "../lib/paginate";
-import { chapterTitle, passageView, type ReaderRow } from "../lib/readerModel";
+import { chapterTitle, mainlyArabic, passageView, type ReaderRow } from "../lib/readerModel";
 import { type ReaderPalette, type ReaderSettings } from "../lib/readerSettings";
 import { hasArabic, stripVowels } from "../lib/search";
 import type { Highlight } from "../storage/localStore";
 import { useSettings } from "../state/AppProviders";
 import { fonts } from "../theme/type";
-import { bodyStyle, type BodyStyle } from "./bodyStyle";
+import { arabicDrop, bodyStyle, lineOf, type BodyStyle } from "./bodyStyle";
 import { HIGHLIGHT_FILL } from "./types";
 
 /** Space under each passage. */
 const GAP = 16;
+const CELL_PADDING = 8;
 
 /**
  * Collects the layout of every run of text in a row and reports once all of them are known. Each run has a fixed
@@ -33,10 +34,10 @@ function useRowMeasure(expected: number, onMeasure?: (m: RowMeasure) => void) {
       parts.current.height = e.nativeEvent.layout.height;
       check();
     },
-    /** lineHeight 0 marks a block that must not be split. */
-    run: (index: number, lineHeight: number, keepWithNext = false) => (e: LayoutChangeEvent) => {
+    /** Without `lineHeight` it is a block that must not be split. */
+    run: (index: number, { lineHeight, ...rest }: { lineHeight?: number } & Pick<Segment, "keepWithNext" | "drop" | "inner">) => (e: LayoutChangeEvent) => {
       const { y, height } = e.nativeEvent.layout;
-      parts.current.segments.set(index, { y, height, lines: lineHeight ? Math.max(1, Math.round(height / lineHeight)) : 1, keepWithNext });
+      parts.current.segments.set(index, { y, height, lines: lineHeight ? Math.max(1, Math.round(height / lineHeight)) : 1, ...rest });
       check();
     },
   };
@@ -83,10 +84,10 @@ export const PassageContent = memo(function PassageContent({
     runs.push({
       text: view.heading.replace(/\*/g, ""),
       keep: true,
-      style: { fontFamily: isArabic ? fonts.arabicBold : fonts.serifBold, color: palette.text, fontSize: size, lineHeight: Math.round(size * (isArabic ? 1.8 : 1.5)), textAlign: isArabic ? "right" : "left", writingDirection: isArabic ? "rtl" : "ltr", marginBottom: 4 },
+      style: { fontFamily: isArabic ? fonts.arabicBold : fonts.serifBold, color: palette.text, fontSize: size, lineHeight: lineOf(size * (isArabic ? 2.1 : 1.5)), includeFontPadding: false, textAlign: isArabic ? "right" : "left", writingDirection: isArabic ? "rtl" : "ltr", marginBottom: 4 },
     });
   }
-  if (view.lead) runs.push({ text: inline(view.lead), style: { ...(hasArabic(view.lead) ? arabic : latin), color: palette.text } });
+  if (view.lead) runs.push({ text: inline(view.lead), style: { ...(mainlyArabic(view.lead) ? arabic : latin), color: palette.text } });
   if (view.arabic) runs.push({ text: view.arabic, style: { ...arabic, color: palette.text } });
   if (view.rows) {
     view.rows.forEach((cells, i) => runs.push({ cells, head: i === 0 }));
@@ -105,7 +106,7 @@ export const PassageContent = memo(function PassageContent({
     runs.push({ text: view.references.map((r) => `${r.surah} ${r.ayah}`).join(" · "), style: { ...latin, color: palette.muted, textAlign: "right", marginTop: 4 } });
   }
   for (const note of view.notes ?? []) {
-    runs.push({ text: inline(note), style: { ...(hasArabic(note) ? arabic : { ...latin, fontFamily: fonts.serifItalic }), color: palette.muted, marginTop: 4 } });
+    runs.push({ text: inline(note), style: { ...(mainlyArabic(note) ? arabic : { ...latin, fontFamily: fonts.serifItalic }), color: palette.muted, marginTop: 4 } });
   }
 
   const measure = useRowMeasure(runs.length, onMeasure);
@@ -114,16 +115,16 @@ export const PassageContent = memo(function PassageContent({
       {highlight || flash ? <View style={[styles.tint, { backgroundColor: flash ? HIGHLIGHT_FILL.gold : HIGHLIGHT_FILL[highlight!.color] }]} /> : null}
       {runs.map((run, i) =>
         "cells" in run ? (
-          <View key={i} onLayout={measure.run(i, 0)} style={[styles.tableRow, { borderColor: palette.line, borderTopWidth: run.head ? 1 : 0, backgroundColor: run.head ? palette.highlight : "transparent" }]}>
+          <View key={i} onLayout={measure.run(i, { inner: { top: CELL_PADDING, lineHeight: latin.lineHeight } })} style={[styles.tableRow, { borderColor: palette.line, borderTopWidth: run.head ? 1 : 0, backgroundColor: run.head ? palette.highlight : "transparent" }]}>
             {run.cells.map((cell, j) => (
-              <Text key={j} allowFontScaling={false} style={{ flex: 1, color: palette.text, fontSize: latin.fontSize, lineHeight: latin.lineHeight, padding: 8, fontFamily: run.head ? fonts.serifBold : fonts.serif }}>
+              <Text key={j} allowFontScaling={false} style={{ flex: 1, color: palette.text, fontSize: latin.fontSize, lineHeight: latin.lineHeight, includeFontPadding: false, padding: CELL_PADDING, fontFamily: run.head ? fonts.serifBold : fonts.serif }}>
                 {cell}
               </Text>
             ))}
           </View>
         ) : (
           // The reader has its own text sizes, well beyond the system's, so system scaling is off here.
-          <Text key={i} allowFontScaling={false} android_hyphenationFrequency="normal" onLayout={measure.run(i, run.style.lineHeight, run.keep)} style={run.style}>
+          <Text key={i} allowFontScaling={false} android_hyphenationFrequency="normal" onLayout={measure.run(i, { lineHeight: run.style.lineHeight, keepWithNext: run.keep, drop: run.style.writingDirection === "rtl" ? arabicDrop(run.style.fontSize) : 0 })} style={run.style}>
             {run.text}
           </Text>
         ),
@@ -187,7 +188,7 @@ export const ChapterHeading = memo(function ChapterHeading({
         </View>
       ) : null}
       {part && !repeats ? (
-        <Text allowFontScaling={false} style={{ color: palette.muted, textAlign: "center", marginBottom: 8, ...(hasArabic(part) ? { fontFamily: fonts.arabic, fontSize: 17, lineHeight: 28 } : { fontFamily: fonts.serif, fontSize: 14, lineHeight: 20 }) }}>
+        <Text allowFontScaling={false} style={{ color: palette.muted, textAlign: "center", marginBottom: 8, ...(hasArabic(part) ? { fontFamily: fonts.arabic, fontSize: 17, lineHeight: lineOf(32) } : { fontFamily: fonts.serif, fontSize: 14, lineHeight: lineOf(20) }) }}>
           {part}
         </Text>
       ) : null}
@@ -199,7 +200,7 @@ export const ChapterHeading = memo(function ChapterHeading({
             key={i}
             allowFontScaling={false}
             accessibilityRole="header"
-            style={{ fontFamily: arabic ? fonts.arabicBold : fonts.serifBold, color: i > 0 ? palette.secondary : palette.text, fontSize: size, lineHeight: Math.round(size * (arabic ? 1.8 : 1.35)), textAlign: "center", writingDirection: arabic ? "rtl" : "ltr", marginTop: i > 0 ? 4 : 0 }}
+            style={{ fontFamily: arabic ? fonts.arabicBold : fonts.serifBold, color: i > 0 ? palette.secondary : palette.text, fontSize: size, lineHeight: lineOf(size * (arabic ? 1.8 : 1.35)), includeFontPadding: false, textAlign: "center", writingDirection: arabic ? "rtl" : "ltr", marginTop: i > 0 ? 4 : 0 }}
           >
             {heading}
           </Text>

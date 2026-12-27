@@ -45,7 +45,7 @@ export function isSubheading(heading: string): boolean {
 
 const count = (text: string, re: RegExp) => (text.match(re) ?? []).length;
 /** Mostly Arabic, as opposed to English that quotes a word or two of it. */
-const mainlyArabic = (text: string) => count(text, /[\u0621-\u064A]/g) > count(text, /[A-Za-z]/g);
+export const mainlyArabic = (text: string) => count(text, /[\u0621-\u064A]/g) > count(text, /[A-Za-z]/g);
 
 export type PassageView = {
   heading?: string;

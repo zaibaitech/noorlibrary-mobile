@@ -1,11 +1,12 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
-import { pageForAnchor, paginate, type Page, type RowMeasure } from "../lib/paginate";
+import { ActivityIndicator, Animated, Easing, PanResponder, PixelRatio, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
+import { pageForAnchor, paginate, textAreaHeight, type Page, type RowMeasure } from "../lib/paginate";
 import { chapterTitle } from "../lib/readerModel";
 import { swipeStep, tapStep } from "../lib/turning";
 import { passageMinutes } from "../lib/readingTime";
 import { useSettings } from "../state/AppProviders";
 import { rowDir } from "../theme/layout";
+import { arabicDrop, bodyStyle } from "./bodyStyle";
 import { ChapterHeading, PassageContent } from "./Passage";
 import { MARGIN, MAX_COLUMN, turnsRtl, type ReaderHandle, type ReaderViewProps } from "./types";
 
@@ -13,13 +14,17 @@ import { MARGIN, MAX_COLUMN, turnsRtl, type ReaderHandle, type ReaderViewProps }
 type Anchor = { row: number; fraction: number } | "first" | "last";
 type Place = { chapter: number; anchor: Anchor };
 
-const HEADER = 34;
-const FOOTER = 34;
+// Whole pixels throughout, or a page would start between two pixels and show a sliver of the next line.
+const pixels = PixelRatio.roundToNearestPixel;
+const HEADER = pixels(34);
+const FOOTER = pixels(34);
+/** Least space between the last line and the footer. */
+const BREATHING = pixels(18);
 /** Passages measured per step; small enough to keep page turns smooth while a long chapter is still measuring. */
 const BATCH = 16;
 
 export const PagedReader = forwardRef<ReaderHandle, ReaderViewProps>(function PagedReader(props, ref) {
-  const { chapters, start, settings, content } = props;
+  const { chapters, start, settings, content, insets } = props;
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const place = useRef<Place | null>(null);
   const inner = useRef<{ go: (place: Place) => void }>(null);
@@ -36,7 +41,7 @@ export const PagedReader = forwardRef<ReaderHandle, ReaderViewProps>(function Pa
 
   // Anything that moves a line break starts a fresh set of pages, at the same place in the text.
   const { arabicSize, translationSize, lineSpacing, alignment, mode, vowels } = settings;
-  const layoutKey = [size?.width, size?.height, arabicSize, translationSize, lineSpacing, alignment, mode, vowels, content.edition].join("|");
+  const layoutKey = [size?.width, size?.height, insets.top, insets.bottom, arabicSize, translationSize, lineSpacing, alignment, mode, vowels, content.edition].join("|");
 
   return (
     <View
@@ -60,7 +65,13 @@ const Pages = forwardRef<{ go: (place: Place) => void }, PagesProps>(function Pa
   const rtl = turnsRtl(content.language);
   const direction = rtl ? -1 : 1;
   const column = Math.min(MAX_COLUMN, size.width - MARGIN * 2);
-  const pageHeight = Math.max(120, size.height - insets.top - insets.bottom - HEADER - FOOTER);
+  const top = pixels(insets.top);
+  const available = size.height - top - insets.bottom - HEADER - FOOTER - BREATHING;
+  const pageHeight = useMemo(() => {
+    const arabic = content.language === "ar" && settings.mode !== "english";
+    const body = bodyStyle(settings, arabic);
+    return textAreaHeight(available, body.lineHeight, arabic ? arabicDrop(body.fontSize) : 0);
+  }, [available, content.language, settings]);
 
   const [place, setPlace] = useState<Place>(saved.current!);
   const [slot, setSlot] = useState(0);
@@ -73,7 +84,7 @@ const Pages = forwardRef<{ go: (place: Place) => void }, PagesProps>(function Pa
   const retries = useRef(0);
   const verify = (chapter: number, row: number) => (now: RowMeasure) => {
     const then = measured[chapter]?.[row];
-    if (!then || Math.abs(then.height - now.height) <= 1.5 || retries.current >= 3) return;
+    if (!then || Math.abs(then.height - now.height) <= 0.75 || retries.current >= 3) return;
     retries.current++;
     setPlace(saved.current!);
     cache.current.clear();
@@ -222,21 +233,21 @@ const Pages = forwardRef<{ go: (place: Place) => void }, PagesProps>(function Pa
     const left = Math.ceil(minutesLeft);
     return (
       <>
-        <Text allowFontScaling={false} numberOfLines={1} style={[styles.pageHeader, { color: palette.muted, marginTop: insets.top, width: column }]}>
+        <Text allowFontScaling={false} numberOfLines={1} style={[styles.pageHeader, { color: palette.muted, marginTop: top, width: column }]}>
           {badge ? `${badge} · ` : ""}
           {chapterTitle(content.chapters[s.chapter], content.language, arabicUi)}
         </Text>
-        <View style={{ height: pageHeight, width: column }}>
+        <View style={{ flex: 1, width: column }}>
           {(pagesOf(s.chapter).pages[s.page] ?? []).map((slice) => (
             // Clips to the lines of this page. Highlights and margin marks may reach past the sides.
-            <View key={slice.row} style={{ height: slice.to - slice.from, overflow: "hidden", marginHorizontal: -MARGIN, paddingHorizontal: MARGIN }}>
-              <View style={{ marginTop: -slice.from }}>
+            <View key={slice.row} style={{ height: pixels(slice.to) - pixels(slice.from), flexShrink: 0, overflow: "hidden", marginHorizontal: -MARGIN, paddingHorizontal: MARGIN }}>
+              <View style={{ marginTop: -pixels(slice.from) }}>
                 <Row {...props} rowIndex={slice.row} chapter={s.chapter} rows={rows} onPress={onPress} onMeasure={verify(s.chapter, slice.row)} />
               </View>
             </View>
           ))}
         </View>
-        <View style={[styles.pageFooter, { width: column, flexDirection: rowDir(isRTL) }]}>
+        <View style={[styles.pageFooter, { width: column, marginBottom: insets.bottom, flexDirection: rowDir(isRTL) }]}>
           <Text allowFontScaling={false} style={[styles.footerText, { color: palette.muted }]}>
             {count ? t("pageOf", { n: s.page + 1, total: count }) : t("page", { n: s.page + 1 })}
           </Text>
