@@ -229,7 +229,7 @@ export default function ReaderScreen() {
   /* ---------------------------------------------------------------- states without text */
 
   if (!loaded || !content) {
-    const message = failure === "offline" ? [t("readerOffline"), t("readerOfflineBody")] : failure === "signin-required" ? [t("readerSignIn"), t("readerNotice")] : failure === "not-found" ? [t("notFound"), ""] : [t("readerUnavailable"), t("readerUnavailableBody")];
+    const message = failure === "offline" ? [t("readerOffline"), t("readerOfflineBody")] : failure === "signin-required" ? [t("readerSignIn"), t("signInHelp")] : failure === "not-found" ? [t("notFound"), ""] : [t("readerUnavailable"), t("readerUnavailableBody")];
     return (
       <View style={{ flex: 1, backgroundColor: palette.background, paddingTop: insets.top + 4 }}>
         <StatusBar style={palette.dark ? "light" : "dark"} />
@@ -240,8 +240,8 @@ export default function ReaderScreen() {
               icon={failure === "offline" ? "cloud-offline-outline" : failure === "signin-required" ? "lock-closed-outline" : "book-outline"}
               title={message[0]}
               body={message[1]}
-              action={failure === "signin-required" ? t("signInToSee") : failure === "not-found" ? t("goHome") : t("retry")}
-              onAction={() => (failure === "signin-required" ? router.replace("/account") : failure === "not-found" ? router.replace("/") : void load(params.edition === "ar" || params.edition === "en" ? params.edition : undefined))}
+              action={failure === "signin-required" ? t("signInOrCreate") : failure === "not-found" ? t("goHome") : t("retry")}
+              onAction={() => (failure === "signin-required" ? router.replace({ pathname: "/account", params: { book: id } }) : failure === "not-found" ? router.replace("/") : void load(params.edition === "ar" || params.edition === "en" ? params.edition : undefined))}
             />
           ) : (
             <ActivityIndicator color={palette.accent} />
@@ -524,8 +524,8 @@ function EndCard({ book, content, palette, excerpt, onRetry }: { book: CatalogBo
     action = { label: t("retry"), run: onRetry };
   } else if (sample) {
     heading = t("endOfSample");
-    body = account ? t("readerNoticeSignedIn", { email: account.email ?? "" }) : t("readerNotice");
-    action = account ? { label: t("bookDetails"), run: () => router.replace({ pathname: "/book/[id]", params: { id: book.id } }) } : { label: t("signInToSee"), run: () => router.replace("/account") };
+    body = t("sampleNote");
+    action = account ? { label: t("bookDetails"), run: () => router.replace({ pathname: "/book/[id]", params: { id: book.id } }) } : { label: t("alreadyOwn"), run: () => router.replace({ pathname: "/account", params: { book: book.id } }) };
   } else if (next) {
     body = t("nextUp", { title: displayTitle(next, language === "ar") });
     action = { label: t("openNext"), run: () => router.replace({ pathname: "/book/[id]", params: { id: next.id } }) };

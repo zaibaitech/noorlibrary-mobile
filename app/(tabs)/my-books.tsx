@@ -74,8 +74,11 @@ export default function MyBooksScreen() {
                 style={[styles.signIn, { backgroundColor: theme.surface, borderColor: theme.line, flexDirection: rowDir(isRTL) }]}
               >
                 <Ionicons name="person-circle-outline" size={28} color={theme.accent} />
-                <Text style={[type.caption, { color: theme.text, flex: 1, textAlign: isRTL ? "right" : "left" }]}>{t("myBooksSignIn")}</Text>
-                <Text style={[type.label, { color: theme.accent }]}>{t("signInToSee")}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={[type.label, { color: theme.accent, textAlign: isRTL ? "right" : "left" }]}>{t("signInOrCreate")}</Text>
+                  <Text style={[type.caption, { color: theme.muted, marginTop: 2, textAlign: isRTL ? "right" : "left" }]}>{t("myBooksSignIn")}</Text>
+                </View>
+                <Ionicons name={isRTL ? "chevron-back" : "chevron-forward"} size={18} color={theme.muted} />
               </Pressable>
             ) : null}
             {filter === "downloaded" && usedBytes ? (

@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState, I18nManager, useColorScheme } from "react-native";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 import { supabaseConfig } from "../auth/supabaseProject";
+import { confirmCode, endSession, requestCode } from "../auth/emailCode";
 import { secureSessionStorage } from "../auth/secureStorage";
 import { setTokenProvider } from "../api/mobileApi";
 import {
@@ -134,9 +135,9 @@ type AuthContextValue = {
   /** The stored account has been read. */
   ready: boolean;
   configured: boolean;
-  sendCode: (email: string) => Promise<{ error?: string }>;
-  verifyCode: (email: string, code: string) => Promise<{ error?: string }>;
-  signOut: () => Promise<{ error?: string }>;
+  sendCode: (email: string) => Promise<{ error?: StringKey }>;
+  verifyCode: (email: string, code: string) => Promise<{ error?: StringKey }>;
+  signOut: () => Promise<{ error?: StringKey }>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -208,21 +209,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       account,
       ready,
       configured: !!supabase,
-      async sendCode(email) {
-        if (!supabase) return { error: "not-configured" };
-        const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
-        return error ? { error: error.message } : {};
-      },
-      async verifyCode(email, code) {
-        if (!supabase) return { error: "not-configured" };
-        const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: "email" });
-        return error ? { error: error.message } : {};
-      },
-      async signOut() {
-        if (!supabase) return {};
-        const { error } = await supabase.auth.signOut({ scope: "local" });
-        return error ? { error: error.message } : {};
-      },
+      sendCode: async (email) => (supabase ? requestCode(supabase, email) : { error: "signInNotConfigured" }),
+      verifyCode: async (email, code) => (supabase ? confirmCode(supabase, email, code) : { error: "signInNotConfigured" }),
+      signOut: async () => (supabase ? endSession(supabase) : {}),
     }),
     [session, account, ready],
   );

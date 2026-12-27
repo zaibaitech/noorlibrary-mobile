@@ -29,7 +29,7 @@ export default function BookDetailsScreen() {
   const { t, language, isRTL } = useSettings();
   const theme = useAppTheme();
   const { account, session } = useAuth();
-  const { books, ownedIds, savedIds, downloading, download, remove } = useLibrary();
+  const { books, ownedIds, savedIds, downloading, download, remove, refreshLibrary } = useLibrary();
   const { progress: places } = useReading();
   const openBook = useOpenBook();
   const [details, setDetails] = useState<BookDetails | null>(null);
@@ -38,6 +38,8 @@ export default function BookDetailsScreen() {
   const [expanded, setExpanded] = useState(false);
   const [allContents, setAllContents] = useState(false);
   const [downloadFailed, setDownloadFailed] = useState(false);
+  const [checkingLibrary, setCheckingLibrary] = useState(false);
+  const [libraryNote, setLibraryNote] = useState<string | null>(null);
 
   // The catalogue already knows most of the page, so it opens at once; details fill in behind it.
   useEffect(() => {
@@ -46,6 +48,7 @@ export default function BookDetailsScreen() {
     setDetails(null);
     setChecked(false);
     setEdition(null);
+    setLibraryNote(null);
     void fetchBook(id).then((result) => {
       if (!active) return;
       setDetails(result.book);
@@ -89,6 +92,18 @@ export default function BookDetailsScreen() {
     const url = bookUrl(book.id);
     const message = `${title} — ${author}`;
     void Share.share(Platform.OS === "ios" ? { message, url } : { message: `${message}\n${url}` }).catch(() => {});
+  };
+
+  const signIn = () => router.push({ pathname: "/account", params: { book: book.id } });
+  const checkLibrary = async () => {
+    setCheckingLibrary(true);
+    setLibraryNote(null);
+    const ids = await refreshLibrary();
+    setCheckingLibrary(false);
+    // When the book is there, the page has already changed to "Read now".
+    if (ids === "signed-out") setLibraryNote(t("sessionExpired"));
+    else if (ids === "unreachable") setLibraryNote(t("libraryUnreachable"));
+    else if (!ids.has(book.id)) setLibraryNote(t("notOnAccount", { email: account?.email ?? "" }));
   };
 
   const primaryLabel =
@@ -162,18 +177,6 @@ export default function BookDetailsScreen() {
           </View>
         ) : null}
 
-        {access.showReaderNotice ? (
-          <View style={[styles.notice, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-            <Text style={[type.label, { color: theme.text, textAlign: isRTL ? "right" : "left" }]}>{t("readerNoticeTitle")}</Text>
-            <Text style={[type.caption, { color: theme.muted, marginTop: 4, textAlign: isRTL ? "right" : "left" }]}>{account ? t("readerNoticeSignedIn", { email: account.email ?? "" }) : t("readerNotice")}</Text>
-            {!account ? (
-              <Pressable onPress={() => router.push("/account")} accessibilityRole="button" style={styles.noticeAction}>
-                <Text style={[type.label, { color: theme.accent, textAlign: isRTL ? "right" : "left" }]}>{t("signInToSee")}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-
         {description ? (
           <>
             <SectionHeader title={t("aboutBook")} />
@@ -233,6 +236,20 @@ export default function BookDetailsScreen() {
 
       <View style={[styles.footer, { backgroundColor: theme.surface, borderColor: theme.line, paddingBottom: insets.bottom + 12 }]}>
         <Button label={primaryLabel} icon={access.primary === "unavailable" ? undefined : "book"} disabled={access.primary === "unavailable"} onPress={read} />
+        {access.showReaderNotice ? (
+          <>
+            <Text style={[type.caption, { color: theme.muted, textAlign: "center", marginTop: 10 }]}>{t("sampleNote")}</Text>
+            {libraryNote ? (
+              <Text style={[type.caption, { color: theme.text, textAlign: "center", marginTop: 6 }]} accessibilityLiveRegion="polite">
+                {libraryNote}
+              </Text>
+            ) : null}
+            <Pressable onPress={account ? () => void checkLibrary() : signIn} disabled={checkingLibrary} accessibilityRole="button" accessibilityState={{ busy: checkingLibrary }} style={({ pressed }) => [styles.secondary, { opacity: pressed ? 0.6 : 1 }]}>
+              {checkingLibrary ? <ActivityIndicator size="small" color={theme.accent} /> : null}
+              <Text style={[type.label, { color: theme.accent }]}>{account ? t("refreshLibrary") : t("alreadyOwn")}</Text>
+            </Pressable>
+          </>
+        ) : null}
       </View>
     </View>
   );
@@ -259,8 +276,7 @@ const styles = StyleSheet.create({
   author: { minHeight: 48, alignItems: "center", gap: 3 },
   facts: { marginHorizontal: GUTTER, marginTop: 6, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   fact: { flex: 1, alignItems: "center", gap: 3, paddingHorizontal: 6 },
-  notice: { marginHorizontal: GUTTER, marginTop: 18, padding: 16, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
-  noticeAction: { minHeight: 44, justifyContent: "flex-end" },
+  secondary: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: -8 },
   block: { marginHorizontal: GUTTER },
   textAction: { minHeight: 48, justifyContent: "center", marginHorizontal: GUTTER },
   subjects: { flexWrap: "wrap", gap: 8, marginHorizontal: GUTTER, marginTop: 18 },

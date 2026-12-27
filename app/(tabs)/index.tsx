@@ -6,11 +6,12 @@ import type { CatalogBook } from "../../src/api/types";
 import { useReading, isFinished } from "../../src/hooks/useReading";
 import { usePullToRefresh } from "../../src/hooks/usePullToRefresh";
 import { homeShelves, type Shelf } from "../../src/lib/curation";
+import { BrandHeader } from "../../src/components/BrandHeader";
 import { BookCover } from "../../src/components/BookCover";
 import { BookShelf, displayAuthor, displayTitle } from "../../src/components/BookCard";
 import { ReadingPath } from "../../src/components/ReadingPath";
 import { StaleNotice } from "../../src/components/StaleNotice";
-import { ProgressBar, ScreenHeader, SearchButton, SectionHeader } from "../../src/components/ui";
+import { ProgressBar, SearchButton, SectionHeader } from "../../src/components/ui";
 import { useSettings } from "../../src/state/AppProviders";
 import { useLibrary } from "../../src/state/LibraryProvider";
 import type { OpenedBook, ReadingProgress } from "../../src/storage/localStore";
@@ -46,25 +47,25 @@ export default function HomeScreen() {
   };
 
   return (
-    <ScrollView
-      style={{ backgroundColor: theme.background }}
-      contentContainerStyle={{ paddingBottom: 40 }}
-      refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={theme.accent} />}
-    >
-      <ScreenHeader title={t("appName")} subtitle={t("tagline")} />
-      <View style={{ height: 6 }} />
-      <SearchButton onPress={() => router.push({ pathname: "/browse", params: { focus: String(Date.now()) } })} />
-      <StaleNotice />
-      {last ? <ContinueCard book={last} place={progress[last.bookId]} current={byId.get(last.bookId)} /> : null}
-      <BookShelf title={t("alsoReading")} books={also} progress={progress} />
+    <View style={{ flex: 1, backgroundColor: theme.background }}>
+      <BrandHeader />
+      <ScrollView
+        contentContainerStyle={{ paddingTop: 16, paddingBottom: 40 }}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={theme.accent} />}
+      >
+        <SearchButton onPress={() => router.push({ pathname: "/browse", params: { focus: String(Date.now()) } })} />
+        <StaleNotice />
+        {last ? <ContinueCard book={last} place={progress[last.bookId]} current={byId.get(last.bookId)} /> : null}
+        <BookShelf title={t("alsoReading")} books={also} progress={progress} />
 
-      <SectionHeader title={t("pathTitle")} />
-      <ReadingPath books={books} progress={progress} />
+        <SectionHeader title={t("pathTitle")} />
+        <ReadingPath books={books} progress={progress} />
 
-      {homeShelves(books).map((shelf) => (
-        <BookShelf key={shelf.id} title={t(SHELF_TITLES[shelf.id])} books={shelf.books} action={shelf.books.length > 3 ? t("seeAll") : undefined} onAction={() => seeAll(shelf.id)} />
-      ))}
-    </ScrollView>
+        {homeShelves(books).map((shelf) => (
+          <BookShelf key={shelf.id} title={t(SHELF_TITLES[shelf.id])} books={shelf.books} action={shelf.books.length > 3 ? t("seeAll") : undefined} onAction={() => seeAll(shelf.id)} />
+        ))}
+      </ScrollView>
+    </View>
   );
 }
 

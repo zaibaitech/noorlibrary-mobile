@@ -1,11 +1,13 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Linking, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Constants from "expo-constants";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Segmented } from "../../src/components/Chips";
 import { Button, ListRow, ScreenHeader, Sheet } from "../../src/components/ui";
 import { formatDate } from "../../src/components/StaleNotice";
 import { PRIVACY_URL } from "../../src/lib/links";
+import { codeDigits } from "../../src/auth/emailCode";
+import type { StringKey } from "../../src/i18n/strings";
 import { useAuth, useSettings } from "../../src/state/AppProviders";
 import { useSync } from "../../src/state/SyncProvider";
 import { useLibrary } from "../../src/state/LibraryProvider";
@@ -21,6 +23,13 @@ export default function AccountScreen() {
   const { account, configured, signOut } = useAuth();
   const { entries, saved, remove, staleSince } = useLibrary();
   const sync = useSync();
+  /** The book the reader came from, to go back to once signed in. */
+  const { book } = useLocalSearchParams<{ book?: string }>();
+  const backToBook = () => {
+    if (!book) return;
+    router.setParams({ book: undefined });
+    router.dismissTo({ pathname: "/book/[id]", params: { id: book } });
+  };
   const [sheet, setSheet] = useState<null | "signOut" | "downloads" | "delete">(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -58,7 +67,7 @@ export default function AccountScreen() {
           />
         </Card>
       ) : (
-        <SignInCard configured={configured} />
+        <SignInCard configured={configured} onDone={backToBook} />
       )}
 
       <Group title={t("appSettings")}>
@@ -123,7 +132,10 @@ export default function AccountScreen() {
   );
 }
 
-function SignInCard({ configured }: { configured: boolean }) {
+/** Supabase sends one code a minute to an address. */
+const RESEND_AFTER_S = 60;
+
+function SignInCard({ configured, onDone }: { configured: boolean; onDone: () => void }) {
   const { t, isRTL } = useSettings();
   const theme = useAppTheme();
   const auth = useAuth();
@@ -131,11 +143,21 @@ function SignInCard({ configured }: { configured: boolean }) {
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<StringKey | null>(null);
+  const [sentAt, setSentAt] = useState(0);
+  const [now, setNow] = useState(0);
+  const wait = Math.max(0, Math.ceil(RESEND_AFTER_S - (now - sentAt) / 1000));
   const align = { textAlign: isRTL ? "right" : "left" } as const;
   const field = [styles.input, { borderColor: theme.line, color: theme.text, backgroundColor: theme.background }];
 
-  async function run(action: () => Promise<{ error?: string }>, done: () => void) {
+  useEffect(() => {
+    if (step !== "code") return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [step]);
+
+  async function run(action: () => Promise<{ error?: StringKey }>, done: () => void) {
+    if (busy) return;
     setBusy(true);
     setMessage(null);
     const { error } = await action();
@@ -143,10 +165,19 @@ function SignInCard({ configured }: { configured: boolean }) {
     if (error) setMessage(error);
     else done();
   }
-  const sendCode = () =>
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? run(() => auth.sendCode(email), () => setStep("code")) : setMessage(t("invalidEmail"));
-  // On success the account appears and this card goes away.
-  const verify = () => (/^\d{6}$/.test(code) ? run(() => auth.verifyCode(email, code), () => {}) : setMessage(t("invalidCode")));
+  const sendCode = () => {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setMessage("invalidEmail");
+    void run(
+      () => auth.sendCode(email),
+      () => {
+        setCode("");
+        setSentAt(Date.now());
+        setNow(Date.now());
+        setStep("code");
+      },
+    );
+  };
+  const verify = (digits = code) => (digits.length === 6 ? void run(() => auth.verifyCode(email, digits), onDone) : setMessage("invalidCode"));
 
   if (!configured) {
     return (
@@ -157,16 +188,16 @@ function SignInCard({ configured }: { configured: boolean }) {
   }
   return (
     <Card>
-      <Text style={[textStyle("heading", t("signInTitle")), { color: theme.text }]} accessibilityRole="header">
-        {t("signInTitle")}
+      <Text style={[textStyle("heading", t("signInOrCreate")), { color: theme.text }]} accessibilityRole="header">
+        {t("signInOrCreate")}
       </Text>
-      <Text style={[type.body, { color: theme.muted, marginTop: 4 }, align]}>{step === "email" ? t("signInHelp") : `${t("codeSent")} ${email.trim()}`}</Text>
+      {step === "code" ? <Text style={[type.body, { color: theme.muted, marginTop: 4 }, align]}>{`${t("codeSent")} ${email.trim()}`}</Text> : null}
       {step === "email" ? (
         <>
           <TextInput
             value={email}
             onChangeText={setEmail}
-            onSubmitEditing={() => void sendCode()}
+            onSubmitEditing={sendCode}
             placeholder={t("emailPlaceholder")}
             placeholderTextColor={theme.muted}
             accessibilityLabel={t("email")}
@@ -176,14 +207,20 @@ function SignInCard({ configured }: { configured: boolean }) {
             textContentType="emailAddress"
             style={field}
           />
-          <Button label={t("sendCode")} busy={busy} onPress={() => void sendCode()} />
+          <Text style={[type.caption, { color: theme.muted, marginBottom: 14 }, align]}>{t("signInHelp")}</Text>
+          <Button label={t("sendCode")} busy={busy} onPress={sendCode} />
         </>
       ) : (
         <>
           <TextInput
             value={code}
-            onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))}
-            onSubmitEditing={() => void verify()}
+            onChangeText={(v) => {
+              const digits = codeDigits(v);
+              setCode(digits);
+              if (digits.length === 6 && digits !== code) verify(digits);
+            }}
+            onSubmitEditing={() => verify()}
+            autoFocus
             placeholder={t("codePlaceholder")}
             placeholderTextColor={theme.muted}
             accessibilityLabel={t("codePlaceholder")}
@@ -192,7 +229,8 @@ function SignInCard({ configured }: { configured: boolean }) {
             textContentType="oneTimeCode"
             style={[field, code ? styles.code : { textAlign: "center" }]}
           />
-          <Button label={t("verifyCode")} busy={busy} onPress={() => void verify()} />
+          <Button label={t("verifyCode")} busy={busy} onPress={() => verify()} />
+          <ListRow icon="refresh-outline" label={wait ? t("resendIn", { n: wait }) : t("resendCode")} color={wait ? theme.muted : theme.accent} onPress={wait || busy ? undefined : sendCode} />
           <ListRow
             icon="mail-outline"
             label={t("changeEmail")}
@@ -207,7 +245,7 @@ function SignInCard({ configured }: { configured: boolean }) {
       )}
       {message ? (
         <Text style={[type.caption, { color: theme.danger, marginTop: 10 }, align]} accessibilityLiveRegion="polite">
-          {message}
+          {t(message)}
         </Text>
       ) : null}
     </Card>

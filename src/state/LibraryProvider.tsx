@@ -18,6 +18,8 @@ type LibraryContextValue = {
   /** Set when the service could not be reached: the date of the catalogue on screen. */
   staleSince: string | null;
   refresh: () => Promise<void>;
+  /** Ask the service again which books are on the account. Resolves to their ids, or to why it could not be asked. */
+  refreshLibrary: () => Promise<Set<string> | "signed-out" | "unreachable">;
   entries: LibraryEntry[];
   ownedIds: Set<string>;
   saved: SavedBook[];
@@ -52,14 +54,29 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const [saved, setSaved] = useState<SavedBook[]>([]);
   const [downloading, setDownloading] = useState<Set<string>>(new Set());
   const request = useRef(0);
+  const libraryRequest = useRef(0);
   const refreshedAt = useRef(0);
 
   const reloadSaved = useCallback(async () => setSaved(await listSavedBooks()), []);
 
+  const refreshLibrary = useCallback<LibraryContextValue["refreshLibrary"]>(async () => {
+    if (!accountId) return "signed-out";
+    const turn = ++libraryRequest.current;
+    const library = await fetchMyLibrary();
+    if (!library.signedIn || library.error === "session-expired") return "signed-out";
+    if (library.error) return "unreachable";
+    // Only the newest answer counts, so a slow older one cannot lock a book again.
+    if (turn === libraryRequest.current) {
+      setEntries(library.entries);
+      void saveLibrary(accountId, library.entries);
+    }
+    return new Set(library.entries.map((e) => e.bookId));
+  }, [accountId]);
+
   const refresh = useCallback(async () => {
     const turn = ++request.current;
     setRefreshing(true);
-    const [catalog, library] = await Promise.all([fetchCatalog(), accountId ? fetchMyLibrary() : null]);
+    const [catalog] = await Promise.all([fetchCatalog(), refreshLibrary()]);
     if (turn !== request.current) return;
     if (catalog.source === "api") {
       setBooks(catalog.books);
@@ -73,12 +90,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       setBooks(local.books);
       setStaleSince(local.savedAt);
     }
-    if (accountId && library?.signedIn && !library.error) {
-      setEntries(library.entries);
-      void saveLibrary(accountId, library.entries);
-    }
     setRefreshing(false);
-  }, [accountId]);
+  }, [refreshLibrary]);
 
   // First paint from the device.
   useEffect(() => {
@@ -90,7 +103,10 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     void (async () => {
       const local = accountId ? await getSavedLibrary(accountId) : null;
-      if (active) setEntries(local ?? []);
+      if (!active) return;
+      // An answer still on its way for the previous account must not land here.
+      libraryRequest.current++;
+      setEntries(local ?? []);
       await reloadSaved();
       if (active) await refresh();
     })();
@@ -158,6 +174,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       refreshing,
       staleSince,
       refresh,
+      refreshLibrary,
       entries,
       ownedIds: new Set([...entries.map((e) => e.bookId), ...(accountId ? books.filter((b) => b.owned).map((b) => b.id) : [])]),
       saved: visible,
@@ -167,7 +184,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       keep,
       remove,
     };
-  }, [books, refreshing, staleSince, refresh, entries, saved, accountId, downloading, download, keep, remove]);
+  }, [books, refreshing, staleSince, refresh, refreshLibrary, entries, saved, accountId, downloading, download, keep, remove]);
 
   return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;
 }
