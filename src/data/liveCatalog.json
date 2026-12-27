@@ -1,1 +1,737 @@
-[]
+[
+  {
+    "id": "akhdari",
+    "slug": "akhdari",
+    "title": "Mukhtasar al-Akhdari",
+    "titleAr": "مختصر الأخضري",
+    "author": "Abd al-Rahman al-Akhdari",
+    "authorAr": "عبد الرحمن الأخضري",
+    "description": "A short Maliki manual of worship: what a person owes, then purification, then the prayer.",
+    "coverUrl": "/covers/akhdari.jpg",
+    "languages": [
+      "Arabic",
+      "English"
+    ],
+    "editions": [
+      {
+        "id": "ar",
+        "language": "Arabic",
+        "direction": "rtl",
+        "kind": "original"
+      }
+    ],
+    "subjects": [
+      {
+        "id": "foundations",
+        "label": "Foundational knowledge"
+      },
+      {
+        "id": "purification",
+        "label": "Purification"
+      },
+      {
+        "id": "prayer",
+        "label": "Prayer"
+      }
+    ],
+    "category": "Foundational knowledge",
+    "isPaid": false,
+    "hasSample": false,
+    "source": "builtin",
+    "contentVersion": "ade62e17f1b32605",
+    "chapterCount": 21
+  },
+  {
+    "id": "reviving-religion",
+    "slug": "reviving-religion",
+    "title": "Reviving Religion in the Self and Life",
+    "titleAr": "الميزان المعتدل",
+    "author": "Abu Abdur-Rahman Omar Ibn Alhagie Abdullah Ceesay Ibn Alhagie Jibel Fana Sow Ceesay",
+    "authorAr": "أبي عبد الرحمن عمر بن الحاج عبد الله سيس بن الحاج جبل فانه صو سيس",
+    "description": "Understanding religion in an age of change: monotheism, faith, the acts of worship, and Islam in contemporary life.",
+    "coverUrl": "/covers/reviving-religion.jpg",
+    "coverUrlAr": "/covers/reviving-religion-ar.jpg",
+    "languages": [
+      "English",
+      "Arabic"
+    ],
+    "editions": [
+      {
+        "id": "en",
+        "language": "English",
+        "direction": "ltr",
+        "kind": "original"
+      },
+      {
+        "id": "ar",
+        "language": "Arabic",
+        "direction": "rtl",
+        "kind": "edition"
+      }
+    ],
+    "subjects": [
+      {
+        "id": "foundations",
+        "label": "Foundational knowledge"
+      },
+      {
+        "id": "self",
+        "label": "The self and the heart"
+      }
+    ],
+    "category": "Foundational knowledge",
+    "isPaid": true,
+    "hasSample": true,
+    "source": "builtin",
+    "contentVersion": "5d311d37696d5bd6",
+    "chapterCount": 65
+  },
+  {
+    "id": "knowing-the-self",
+    "slug": "knowing-the-self",
+    "title": "Knowing the Self: The Path to Uprightness",
+    "titleAr": "معرفة النفس طريق الاستقامة",
+    "author": "Abu Abdur-Rahman Omar Ibn Alhagie Abdullah Ceesay Ibn Alhagie Jibel Fana Sow Ceesay",
+    "authorAr": "أبي عبد الرحمن عمر بن الحاج عبد الله سيس بن الحاج جبل فانه صو سيس",
+    "description": "The human being between the pull of the earth and the pull of the heaven, through every stage of life.",
+    "coverUrl": "/covers/knowing-the-self.jpg",
+    "coverUrlAr": "/covers/knowing-the-self-ar.jpg",
+    "languages": [
+      "English",
+      "Arabic"
+    ],
+    "editions": [
+      {
+        "id": "en",
+        "language": "English",
+        "direction": "ltr",
+        "kind": "original"
+      },
+      {
+        "id": "ar",
+        "language": "Arabic",
+        "direction": "rtl",
+        "kind": "edition"
+      }
+    ],
+    "subjects": [
+      {
+        "id": "self",
+        "label": "The self and the heart"
+      }
+    ],
+    "category": "The self and the heart",
+    "isPaid": true,
+    "hasSample": true,
+    "source": "builtin",
+    "contentVersion": "df5f2876ad950b70",
+    "chapterCount": 78
+  },
+  {
+    "id": "balance-of-stations",
+    "slug": "balance-of-stations",
+    "title": "The Balance of Spiritual Stations in the Muslim’s Life",
+    "titleAr": "ميزان المقامات في حياة المسلم",
+    "author": "Abu Abdur-Rahman Omar Ibn Alhagie Abdullah Ceesay Ibn Alhagie Jibel Fana Sow Ceesay",
+    "authorAr": "أبي عبد الرحمن عمر بن الحاج عبد الله سيس بن الحاج جبل فانه صو سيس",
+    "description": "Four stations of a Muslim’s life: servitude, belonging, emulation, and learning from a sheikh.",
+    "coverUrl": "/covers/balance-of-stations.jpg",
+    "coverUrlAr": "/covers/balance-of-stations-ar.jpg",
+    "languages": [
+      "English",
+      "Arabic"
+    ],
+    "editions": [
+      {
+        "id": "en",
+        "language": "English",
+        "direction": "ltr",
+        "kind": "original"
+      },
+      {
+        "id": "ar",
+        "language": "Arabic",
+        "direction": "rtl",
+        "kind": "edition"
+      }
+    ],
+    "subjects": [
+      {
+        "id": "self",
+        "label": "The self and the heart"
+      }
+    ],
+    "category": "The self and the heart",
+    "isPaid": true,
+    "hasSample": true,
+    "source": "builtin",
+    "contentVersion": "408dfd248f72dfbf",
+    "chapterCount": 32
+  },
+  {
+    "id": "al-madkhal",
+    "slug": "al-madkhal",
+    "title": "Al-Madkhal: An Introduction to the Islamic Religion",
+    "titleAr": "المدخل إلى الدين الإسلامي",
+    "author": "Abu Abdur-Rahman Omar Ibn Alhagie Abdullah Ceesay Ibn Alhagie Jibel Fana Sow Ceesay",
+    "authorAr": "أبي عبد الرحمن عمر بن الحاج عبد الله سيس بن الحاج جبل فانه صو سيس",
+    "description": "An introduction to Islam through its two testimonies of faith: worship, the life of the Prophet ﷺ, creed and Sharia.",
+    "coverUrl": "/covers/al-madkhal.jpg",
+    "coverUrlAr": "/covers/al-madkhal-ar.jpg",
+    "languages": [
+      "English",
+      "Arabic"
+    ],
+    "editions": [
+      {
+        "id": "en",
+        "language": "English",
+        "direction": "ltr",
+        "kind": "original"
+      },
+      {
+        "id": "ar",
+        "language": "Arabic",
+        "direction": "rtl",
+        "kind": "edition"
+      }
+    ],
+    "subjects": [
+      {
+        "id": "foundations",
+        "label": "Foundational knowledge"
+      },
+      {
+        "id": "creed",
+        "label": "Creed"
+      }
+    ],
+    "category": "Foundational knowledge",
+    "isPaid": true,
+    "hasSample": true,
+    "source": "builtin",
+    "contentVersion": "4710e1470b8959bc",
+    "chapterCount": 16
+  },
+  {
+    "id": "life-of-sheikh-omar-bun-jeng",
+    "slug": "life-of-sheikh-omar-bun-jeng",
+    "title": "The Life of Sheikh Omar Bun Jeng",
+    "author": "Abu Abdur-Rahman Omar Ibn Alhagie Abdullah Ceesay Ibn Alhagie Jibel Fana Sow Ceesay",
+    "authorAr": "أبي عبد الرحمن عمر بن الحاج عبد الله سيس بن الحاج جبل فانه صو سيس",
+    "description": "A biography tracing Sheikh Omar Bun Jeng’s lineage, family, teachers, students, scholarship and da‘wah in The Gambia and Senegal.",
+    "coverUrl": "/covers/life-of-sheikh-omar-bun-jeng.jpg",
+    "languages": [
+      "English"
+    ],
+    "editions": [
+      {
+        "id": "en",
+        "language": "English",
+        "direction": "ltr",
+        "kind": "original"
+      }
+    ],
+    "subjects": [
+      {
+        "id": "foundations",
+        "label": "Foundational knowledge"
+      },
+      {
+        "id": "manners",
+        "label": "Islamic manners"
+      }
+    ],
+    "category": "Foundational knowledge",
+    "isPaid": true,
+    "hasSample": true,
+    "source": "builtin",
+    "contentVersion": "a2ddd29b0812f66d",
+    "chapterCount": 10
+  },
+  {
+    "id": "risala",
+    "slug": "risala",
+    "title": "Al-Risala",
+    "titleAr": "الرسالة",
+    "author": "Ibn Abi Zayd al-Qayrawani",
+    "authorAr": "ابن أبي زيد القيرواني",
+    "description": "The Qayrawani primer: creed, fiqh, and manners in one matn.",
+    "coverUrl": "/covers/risala.jpg",
+    "languages": [
+      "Arabic"
+    ],
+    "editions": [
+      {
+        "id": "ar",
+        "language": "Arabic",
+        "direction": "rtl",
+        "kind": "original"
+      }
+    ],
+    "subjects": [
+      {
+        "id": "creed",
+        "label": "Creed"
+      },
+      {
+        "id": "manners",
+        "label": "Islamic manners"
+      },
+      {
+        "id": "fiqh",
+        "label": "Fiqh reference"
+      }
+    ],
+    "category": "Creed",
+    "isPaid": false,
+    "hasSample": false,
+    "source": "builtin",
+    "contentVersion": "f1f29a4e387d59c8",
+    "chapterCount": 46
+  },
+  {
+    "id": "pub-e247f46cb0e1",
+    "slug": "pub-e247f46cb0e1",
+    "title": "The Education We Need for Africa’s Renaissance",
+    "author": "Abu Abdur-Rahman Umar Ibn Alhagie Abdullah Ceesay Ibn Alhagie Jabal Fana Sow Ceesay Al-Bakli Al-Saloumi",
+    "description": "56 sections, by Abu Abdur-Rahman Umar Ibn Alhagie Abdullah Ceesay Ibn Alhagie Jabal Fana Sow Ceesay Al-Bakli Al-Saloumi.",
+    "coverUrl": "/api/covers/pub-e247f46cb0e1",
+    "languages": [
+      "English"
+    ],
+    "editions": [
+      {
+        "id": "en",
+        "language": "English",
+        "direction": "ltr",
+        "kind": "original"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": true,
+    "hasSample": true,
+    "price": {
+      "amount": 8.99,
+      "currency": "USD"
+    },
+    "source": "published",
+    "contentVersion": "a6dc09ca9ab63455",
+    "chapterCount": 56
+  },
+  {
+    "id": "pub-91f1cb2ac26a",
+    "slug": "pub-91f1cb2ac26a",
+    "title": "How Can We Raise Our Children to Contribute to Africas Development A5 Final 1",
+    "author": "Abu Abdur-Rahman Umar ibn Al-Hajj Abdullah Ceesay ibn Al-Hajj Jabal Fana Sow Ceesay Al-Bakly Al-Salimi",
+    "description": "23 sections, by Abu Abdur-Rahman Umar ibn Al-Hajj Abdullah Ceesay ibn Al-Hajj Jabal Fana Sow Ceesay Al-Bakly Al-Salimi.",
+    "coverUrl": "/api/covers/pub-91f1cb2ac26a",
+    "languages": [
+      "English"
+    ],
+    "editions": [
+      {
+        "id": "en",
+        "language": "English",
+        "direction": "ltr",
+        "kind": "original"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": true,
+    "hasSample": true,
+    "price": {
+      "amount": 450,
+      "currency": "GMD"
+    },
+    "source": "published",
+    "contentVersion": "1f0d956a1c2cb4c0",
+    "chapterCount": 23
+  },
+  {
+    "id": "pub-45d4b574d8d7",
+    "slug": "pub-45d4b574d8d7",
+    "title": "صحيح البخاري — الجزء 4: المرضى – التوحيد (Sahih al-Bukhari, Part 4)",
+    "titleAr": "صحيح البخاري — الجزء 4: المرضى – التوحيد (Sahih al-Bukhari, Part 4)",
+    "author": "الإمام محمد بن إسماعيل البخاري",
+    "description": "46 sections, by الإمام محمد بن إسماعيل البخاري.",
+    "coverUrl": "/api/covers/pub-45d4b574d8d7",
+    "languages": [
+      "Arabic"
+    ],
+    "editions": [
+      {
+        "id": "ar",
+        "language": "Arabic",
+        "direction": "rtl",
+        "kind": "original"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": false,
+    "hasSample": false,
+    "source": "published",
+    "contentVersion": "15b2991bb34f8145",
+    "chapterCount": 46
+  },
+  {
+    "id": "pub-3ba9a64c5463",
+    "slug": "pub-3ba9a64c5463",
+    "title": "The Clear Quran – Allah Edition (Talal Itani)",
+    "author": "Talal Itani (translator)",
+    "description": "114 sections, by Talal Itani (translator).",
+    "coverUrl": "/api/covers/pub-3ba9a64c5463",
+    "languages": [
+      "English"
+    ],
+    "editions": [
+      {
+        "id": "en",
+        "language": "English",
+        "direction": "ltr",
+        "kind": "original"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": false,
+    "hasSample": false,
+    "source": "published",
+    "contentVersion": "8c802a87b91abeee",
+    "chapterCount": 114
+  },
+  {
+    "id": "pub-f59ce706be8c",
+    "slug": "pub-f59ce706be8c",
+    "title": "تفسير ابن كثير — المجلد 1: الفاتحة – البقرة (Tafsir Ibn Kathir, Vol. 1)",
+    "titleAr": "تفسير ابن كثير — المجلد 1: الفاتحة – البقرة (Tafsir Ibn Kathir, Vol. 1)",
+    "author": "الإمام ابن كثير",
+    "description": "97 sections, by الإمام ابن كثير.",
+    "coverUrl": "/api/covers/pub-f59ce706be8c",
+    "languages": [
+      "Arabic"
+    ],
+    "editions": [
+      {
+        "id": "ar",
+        "language": "Arabic",
+        "direction": "rtl",
+        "kind": "original"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": false,
+    "hasSample": false,
+    "source": "published",
+    "contentVersion": "d5a707f26454cdb2",
+    "chapterCount": 97
+  },
+  {
+    "id": "pub-5e96d404e1b1",
+    "slug": "pub-5e96d404e1b1",
+    "title": "تفسير ابن كثير — المجلد 2: آل عمران – النساء (Tafsir Ibn Kathir, Vol. 2)",
+    "titleAr": "تفسير ابن كثير — المجلد 2: آل عمران – النساء (Tafsir Ibn Kathir, Vol. 2)",
+    "author": "الإمام ابن كثير",
+    "description": "199 sections, by الإمام ابن كثير.",
+    "coverUrl": "/api/covers/pub-5e96d404e1b1",
+    "languages": [
+      "Arabic"
+    ],
+    "editions": [
+      {
+        "id": "ar",
+        "language": "Arabic",
+        "direction": "rtl",
+        "kind": "original"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": false,
+    "hasSample": false,
+    "source": "published",
+    "contentVersion": "addd6f90c7e23d89",
+    "chapterCount": 199
+  },
+  {
+    "id": "pub-295f4c58b361",
+    "slug": "pub-295f4c58b361",
+    "title": "تفسير ابن كثير — المجلد 3: المائدة – الأنفال (Tafsir Ibn Kathir, Vol. 3)",
+    "titleAr": "تفسير ابن كثير — المجلد 3: المائدة – الأنفال (Tafsir Ibn Kathir, Vol. 3)",
+    "author": "الإمام ابن كثير",
+    "description": "320 sections, by الإمام ابن كثير.",
+    "coverUrl": "/api/covers/pub-295f4c58b361",
+    "languages": [
+      "Arabic"
+    ],
+    "editions": [
+      {
+        "id": "ar",
+        "language": "Arabic",
+        "direction": "rtl",
+        "kind": "original"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": false,
+    "hasSample": false,
+    "source": "published",
+    "contentVersion": "01ac98c8ba6bb434",
+    "chapterCount": 320
+  },
+  {
+    "id": "pub-342d7c6d71ff",
+    "slug": "pub-342d7c6d71ff",
+    "title": "The Koran (Rodwell translation)",
+    "author": "J. M. Rodwell (translator)",
+    "description": "118 sections, by J. M. Rodwell (translator).",
+    "coverUrl": "/api/covers/pub-342d7c6d71ff",
+    "languages": [
+      "English"
+    ],
+    "editions": [
+      {
+        "id": "en",
+        "language": "English",
+        "direction": "ltr",
+        "kind": "original"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": false,
+    "hasSample": false,
+    "source": "published",
+    "contentVersion": "229075ecd4d86c74",
+    "chapterCount": 118
+  },
+  {
+    "id": "pub-8c81e38acfbc",
+    "slug": "pub-8c81e38acfbc",
+    "title": "الجواب الكافي لمن سأل عن الدواء الشافي (الداء والدواء)",
+    "titleAr": "الجواب الكافي لمن سأل عن الدواء الشافي (الداء والدواء)",
+    "author": "ابن قيم الجوزية",
+    "description": "85 sections, by ابن قيم الجوزية.",
+    "coverUrl": "/api/covers/pub-8c81e38acfbc",
+    "languages": [
+      "Arabic"
+    ],
+    "editions": [
+      {
+        "id": "ar",
+        "language": "Arabic",
+        "direction": "rtl",
+        "kind": "original"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": false,
+    "hasSample": false,
+    "source": "published",
+    "contentVersion": "d48a89d0f7af24a1",
+    "chapterCount": 85
+  },
+  {
+    "id": "pub-8e65fee94ed1",
+    "slug": "pub-8e65fee94ed1",
+    "title": "صحيح البخاري — الجزء 1: بدء الوحي – جزاء الصيد (Sahih al-Bukhari, Part 1)",
+    "titleAr": "صحيح البخاري — الجزء 1: بدء الوحي – جزاء الصيد (Sahih al-Bukhari, Part 1)",
+    "author": "الإمام محمد بن إسماعيل البخاري",
+    "description": "32 sections, by الإمام محمد بن إسماعيل البخاري.",
+    "coverUrl": "/api/covers/pub-8e65fee94ed1",
+    "languages": [
+      "Arabic"
+    ],
+    "editions": [
+      {
+        "id": "ar",
+        "language": "Arabic",
+        "direction": "rtl",
+        "kind": "original"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": false,
+    "hasSample": false,
+    "source": "published",
+    "contentVersion": "15db237b24e4603a",
+    "chapterCount": 32
+  },
+  {
+    "id": "pub-392130dc23df",
+    "slug": "pub-392130dc23df",
+    "title": "صحيح البخاري — الجزء 2: فضائل المدينة – فضائل الصحابة (Sahih al-Bukhari, Part 2)",
+    "titleAr": "صحيح البخاري — الجزء 2: فضائل المدينة – فضائل الصحابة (Sahih al-Bukhari, Part 2)",
+    "author": "الإمام محمد بن إسماعيل البخاري",
+    "description": "133 sections, by الإمام محمد بن إسماعيل البخاري.",
+    "coverUrl": "/api/covers/pub-392130dc23df",
+    "languages": [
+      "Arabic"
+    ],
+    "editions": [
+      {
+        "id": "ar",
+        "language": "Arabic",
+        "direction": "rtl",
+        "kind": "original"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": false,
+    "hasSample": false,
+    "source": "published",
+    "contentVersion": "2e5c4b9b3ee4d23d",
+    "chapterCount": 133
+  },
+  {
+    "id": "pub-5b74f7e0aba1",
+    "slug": "pub-5b74f7e0aba1",
+    "title": "صحيح البخاري — الجزء 3: المغازي – الأشربة (Sahih al-Bukhari, Part 3)",
+    "titleAr": "صحيح البخاري — الجزء 3: المغازي – الأشربة (Sahih al-Bukhari, Part 3)",
+    "author": "الإمام محمد بن إسماعيل البخاري",
+    "description": "17 sections, by الإمام محمد بن إسماعيل البخاري.",
+    "coverUrl": "/api/covers/pub-5b74f7e0aba1",
+    "languages": [
+      "Arabic"
+    ],
+    "editions": [
+      {
+        "id": "ar",
+        "language": "Arabic",
+        "direction": "rtl",
+        "kind": "original"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": false,
+    "hasSample": false,
+    "source": "published",
+    "contentVersion": "d93fe46ae4d22d48",
+    "chapterCount": 17
+  },
+  {
+    "id": "pub-7e9ccecbf0ac",
+    "slug": "pub-7e9ccecbf0ac",
+    "title": "Nawawi's Forty Hadith",
+    "author": "Imam Yahya ibn Sharaf al-Nawawi",
+    "description": "43 sections, by Imam Yahya ibn Sharaf al-Nawawi.",
+    "coverUrl": "/api/covers/pub-7e9ccecbf0ac",
+    "languages": [
+      "English"
+    ],
+    "editions": [
+      {
+        "id": "en",
+        "language": "English",
+        "direction": "ltr",
+        "kind": "original"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": false,
+    "hasSample": false,
+    "source": "published",
+    "contentVersion": "bb38a5ce42fed84d",
+    "chapterCount": 43
+  },
+  {
+    "id": "pub-6965c3dd4ea1",
+    "slug": "pub-6965c3dd4ea1",
+    "title": "The Confessions of Al Ghazzali",
+    "author": "Abu Hamid al-Ghazali",
+    "description": "10 sections, by Abu Hamid al-Ghazali.",
+    "coverUrl": "/api/covers/pub-6965c3dd4ea1",
+    "languages": [
+      "English"
+    ],
+    "editions": [
+      {
+        "id": "en",
+        "language": "English",
+        "direction": "ltr",
+        "kind": "original"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": false,
+    "hasSample": false,
+    "source": "published",
+    "contentVersion": "cc113da82bc069e1",
+    "chapterCount": 10
+  },
+  {
+    "id": "pub-ce6167d8ceae",
+    "slug": "pub-ce6167d8ceae",
+    "title": "Studies on the African Person",
+    "titleAr": "دراسات حول الإنسان الإفريقي",
+    "author": "أبو عبد الرحمن عمر بن الحاج عبد الله سيسي بن الحاج جبل فانه صو سيسي البكلي السالمي المقيم في بوسمبالا غامبيا غرب افريقيا",
+    "description": "This book",
+    "coverUrl": "/api/covers/pub-ce6167d8ceae",
+    "languages": [
+      "Arabic",
+      "English"
+    ],
+    "editions": [
+      {
+        "id": "ar",
+        "language": "Arabic",
+        "direction": "rtl",
+        "kind": "original"
+      },
+      {
+        "id": "en",
+        "language": "English",
+        "direction": "ltr",
+        "kind": "translation"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": true,
+    "hasSample": true,
+    "price": {
+      "amount": 19.99,
+      "currency": "USD"
+    },
+    "source": "published",
+    "contentVersion": "8f05672e3635fa7e",
+    "chapterCount": 40
+  },
+  {
+    "id": "pub-ddeeeb0aedc8",
+    "slug": "pub-ddeeeb0aedc8",
+    "title": "The Alchemy of Happiness",
+    "author": "Al-Ghazali",
+    "description": "11 sections, by Al-Ghazali.",
+    "coverUrl": "/api/covers/pub-ddeeeb0aedc8",
+    "languages": [
+      "English"
+    ],
+    "editions": [
+      {
+        "id": "en",
+        "language": "English",
+        "direction": "ltr",
+        "kind": "original"
+      }
+    ],
+    "subjects": [],
+    "category": null,
+    "isPaid": false,
+    "hasSample": false,
+    "source": "published",
+    "contentVersion": "92cbc77e52f91e1a",
+    "chapterCount": 11
+  }
+]
