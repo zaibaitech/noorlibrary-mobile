@@ -29,8 +29,28 @@ export function chapterTitle(chapter: ContentChapter, language: Edition, preferA
   return chapter.headingEn || chapter.headingAr || chapter.id;
 }
 
+/**
+ * Whether a passage's `heading` really is one. The importer also files stray lines there: the tail of a sentence, a
+ * line of verse, a quotation. Those belong in the body, at body size.
+ */
+export function isSubheading(heading: string): boolean {
+  const text = heading.replace(/\*\*?([^*]+)\*\*?/g, "$1").trim();
+  if (!text || text.length > 120 || text.includes("***")) return false;
+  // Hadith narration, such as "قال سفيان: …" or a line that ends in "قال:".
+  if (/^(و|ف)?قال\s|قال\s*:?$/.test(stripVowels(text))) return false;
+  if (/^(باب|كتاب|فصل|مسألة|chapter|section|part)(?=$|[\s:،.])/i.test(text)) return true;
+  // Starts in the middle of a sentence, or ends like one.
+  return !/^[\p{Ll}“"'«(\[{]/u.test(text) && !/[.;,،؛…]["”'»)]?$/.test(text);
+}
+
+const count = (text: string, re: RegExp) => (text.match(re) ?? []).length;
+/** Mostly Arabic, as opposed to English that quotes a word or two of it. */
+export const mainlyArabic = (text: string) => count(text, /[\u0621-\u064A]/g) > count(text, /[A-Za-z]/g);
+
 export type PassageView = {
   heading?: string;
+  /** A line filed as a heading that is really the start of the body text. */
+  lead?: string;
   arabic?: string;
   english?: string;
   rows?: string[][];
@@ -55,6 +75,10 @@ export function passageView(passage: Passage, language: Edition, options: { vowe
   } else if (arabicIsMain) {
     arabic = options.vowels ? passage.text : passage.text ? stripVowels(passage.text) : undefined;
     english = passage.translation;
+  } else if (passage.text && mainlyArabic(passage.text)) {
+    // An Arabic quotation standing on its own in an English book.
+    arabic = options.vowels ? passage.text : stripVowels(passage.text);
+    english = passage.translation;
   } else {
     english = passage.text;
     arabic = passage.translation && hasArabic(passage.translation) ? passage.translation : undefined;
@@ -66,14 +90,17 @@ export function passageView(passage: Passage, language: Edition, options: { vowe
     if (options.mode === "english") arabic = undefined;
   }
 
+  const titled = !!passage.heading && isSubheading(passage.heading);
   return {
-    heading: passage.heading,
+    heading: titled ? passage.heading : undefined,
+    lead: titled ? undefined : passage.heading,
     arabic,
     english,
     rows: passage.kind === "table" ? passage.rows : undefined,
     notes: passage.notes,
     references: passage.references,
-    item: passage.kind === "item",
+    // Many list items carry their own number or bullet.
+    item: passage.kind === "item" && !/^\s*([•◦▪\-–—↑]|\(?(\d{1,3}|[A-Za-z]|[ivxIVX]+)[.)])/.test(english ?? ""),
     signature: passage.kind === "signature",
   };
 }

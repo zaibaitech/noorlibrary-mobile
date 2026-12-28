@@ -127,3 +127,29 @@ describe("endpoints", () => {
     expect(calls[0].headers.Authorization).toBe("Bearer abc");
   });
 });
+
+describe("shapes the live service sends (checked 27 December 2026)", () => {
+  const live = {
+    id: "knowing-the-self", title: "Knowing the Self", titleAr: "معرفة النفس", author: "Abu Abdur-Rahman Omar Ibn Alhagie Abdullah Ceesay Ibn Alhagie Jibel Fana Sow Ceesay",
+    authorAr: "أبي عبد الرحمن عمر بن الحاج عبد الله سيس بن الحاج جبل فانه صو سيس", description: "Short.", descriptionFull: "The full description.",
+    coverUrl: "/covers/a.jpg", coverUrlAr: "/covers/a-ar.jpg", languages: ["English", "Arabic"], editions: [{ id: "en", language: "English" }, { id: "ar", language: "Arabic" }],
+    subjects: [{ id: "self", label: "The self and the heart" }], isPaid: true, chapterCount: 78,
+  };
+
+  it("reads books", () => {
+    const [paid, free] = normalizeCatalog({ version: 1, books: [live, { id: "risala", title: "Al-Risala", isPaid: false, owned: true }] }, "https://x.test");
+    expect(paid).toMatchObject({ authorId: "omar-ceesay", author: "Omar Ceesay", subjects: ["self"], editions: ["en", "ar"], paid: true, sections: 78, description: "The full description.", coverUrlAr: "https://x.test/covers/a-ar.jpg" });
+    expect(free.owned).toBeUndefined();
+  });
+
+  it("recognises a sample and who made the edition", () => {
+    const chapters = [{ id: "c", headingEn: "One", units: [{ id: "c.1", number: 1, text: "Text" }] }];
+    const content = normalizeContent({ version: 1, id: "k", edition: "en", source: "builtin", isSample: true, accessLevel: "sample", totalChapters: 78, content: { source: { translator: "Sidy Ahmad Gassama" }, chapters }, chapters }, "k", "en");
+    expect(content).toMatchObject({ access: "sample", totalChapters: 78, source: { translator: "Sidy Ahmad Gassama" } });
+  });
+
+  it("does not mistake a security checkpoint page for a sign-in request", async () => {
+    setFetch((async () => ({ ok: false, status: 403, headers: { get: () => "text/html; charset=utf-8" }, json: async () => ({}) })) as unknown as typeof fetch);
+    expect(await fetchBookContent("pub-x", { baseUrl: "https://x.test" })).toEqual({ ok: false, reason: "unavailable" });
+  });
+});

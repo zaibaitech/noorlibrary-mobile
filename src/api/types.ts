@@ -2,7 +2,7 @@
 
 export type Edition = "en" | "ar";
 
-export type SubjectId = "foundations" | "purification" | "prayer" | "creed" | "manners" | "fiqh" | "self";
+export type SubjectId = "foundations" | "purification" | "prayer" | "creed" | "manners" | "fiqh" | "self" | "quran" | "hadith" | "society";
 
 export type CatalogBook = {
   id: string;
@@ -11,6 +11,10 @@ export type CatalogBook = {
   subtitle?: string;
   author: string;
   authorAr?: string;
+  /** Stable id for the author page; see src/lib/curation.ts. */
+  authorId?: string;
+  /** Number of sections, when known. */
+  sections?: number;
   summary?: string;
   description?: string;
   descriptionAr?: string;
@@ -23,6 +27,8 @@ export type CatalogBook = {
   /** Present when the API knows the signed-in reader owns this book. */
   owned?: boolean;
   coverUrl?: string;
+  /** Cover of the Arabic edition, when it has its own. */
+  coverUrlAr?: string;
   readable: boolean;
   source?: "builtin" | "published";
   /** ISO date, when the API supplies it; used for "New books". */
@@ -81,6 +87,8 @@ export type BookContent = {
   contentVersion?: string;
   chapters: ContentChapter[];
   totalChapters?: number;
+  /** Who made this edition. */
+  source?: { translator?: string; editor?: string; edition?: string; printer?: string; isbn?: string; copyright?: string };
   /** True when this came from the bundled sample because the Mobile API is not reachable. */
   bundled?: boolean;
 };
