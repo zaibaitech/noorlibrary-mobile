@@ -1,7 +1,7 @@
 /**
  * Page breaking for the paged reader. The reader measures each passage once, off screen, and this module decides
  * which lines go on which page. A page is a list of slices: "passage `row`, from y to y". Breaks only ever fall
- * between two lines, so text is never cut in half.
+ * between two lines, where the phone itself put them.
  */
 
 /** One measured run inside a passage: text of `lines` equal lines, or a solid block (lines = 1). */
@@ -10,8 +10,12 @@ export type Segment = {
   height: number;
   lines: number;
   keepWithNext?: boolean;
-  /** How far below the line boundary to cut: Arabic marks hang lower under a line than they rise above the next. */
-  drop?: number;
+  /** Where each line really starts, from the phone's own text layout: lines are not always evenly spaced. */
+  tops?: number[];
+  /** Index of the first character of each line. */
+  chars?: number[];
+  /** Lines that end inside a hyphenated word. */
+  midWord?: boolean[];
   /** A block that is only divided, between its own lines, when it is taller than a page: a long table row. */
   inner?: { top: number; lineHeight: number };
 };
@@ -31,9 +35,50 @@ export function wholePixelLine(lineHeight: number, density: number, android: boo
   return (android ? pixels - 0.01 : pixels) / density;
 }
 
-/** Room for text: a whole number of lines, plus what the last one may hang below its boundary. */
-export function textAreaHeight(available: number, line: number, drop = 0): number {
-  return Math.max(1, Math.floor((available - drop) / line + 1e-6)) * line + drop;
+/** Room for text: a whole number of lines. */
+export function textAreaHeight(available: number, line: number): number {
+  return Math.max(1, Math.floor(available / line + 1e-6)) * line;
+}
+
+/** One line as the phone reports it (React Native's onTextLayout). */
+export type LineLayout = { text: string; y: number };
+
+/**
+ * Line starts and character positions from the reported lines. Undefined when they do not add up to the text that
+ * was laid out, which would put the page breaks in the wrong place.
+ */
+export function linesFrom(lines: LineLayout[], textLength: number): Pick<Segment, "lines" | "tops" | "chars" | "midWord"> | undefined {
+  const tops: number[] = [];
+  const chars: number[] = [];
+  let at = 0;
+  for (const line of lines) {
+    // The first line begins with its paragraph; no line may start above the one before it.
+    tops.push(tops.length ? Math.max(line.y, tops[tops.length - 1]) : 0);
+    chars.push(at);
+    at += line.text.length;
+  }
+  const midWord = lines.map((line, i) => i < lines.length - 1 && !/\s$/.test(line.text));
+  return tops.length && at === textLength ? { lines: tops.length, tops, chars, midWord } : undefined;
+}
+
+/**
+ * The characters of a run that belong to the part of a passage between `from` and `to`, as [start, end). A page draws
+ * only these and leaves the rest of the paragraph invisible, so a line of another page can never show at its edge,
+ * whatever the phone does with the spacing. Null when all of the run belongs, or when its lines are not known.
+ */
+export function visibleChars(segment: Segment, from: number, to: number): [number, number] | null {
+  const { tops = [0], chars = [0] } = segment;
+  const inside = tops.map((top) => segment.y + top >= from - 0.05 && segment.y + top < to - 0.05);
+  const first = inside.indexOf(true);
+  if (!segment.chars && segment.lines > 1 && segment.y < to && segment.y + segment.height > from) return null;
+  if (first < 0) return [0, 0];
+  const last = inside.lastIndexOf(true);
+  return first === 0 && last === tops.length - 1 ? null : [chars[first], last + 1 < chars.length ? chars[last + 1] : Infinity];
+}
+
+/** Whether a page may show a little beyond its edge at `y`: not where the edge cuts a run that is drawn whole. */
+export function edgeIsClear(segments: Segment[], y: number): boolean {
+  return !segments.some((s) => !s.chars && s.y < y - 0.05 && s.y + s.height > y + 0.05);
 }
 
 function atomsOf(row: RowMeasure, pageHeight: number): Atom[] {
@@ -51,13 +96,14 @@ function atomsOf(row: RowMeasure, pageHeight: number): Atom[] {
       continue;
     }
     const lines = Math.max(1, s.lines);
-    const lineHeight = s.height / lines;
-    const drop = s.drop ?? 0;
+    const topOf = (i: number) => s.y + (i >= lines ? s.height : s.tops ? s.tops[i] : (i * s.height) / lines);
     for (let i = 0; i < lines; i++) {
-      const start: number = carry ?? s.y + i * lineHeight + (i ? drop : 0);
+      const start: number = carry ?? topOf(i);
       carry = null;
       if (s.keepWithNext && i === lines - 1) carry = start;
-      else atoms.push({ start, end: s.y + (i + 1) * lineHeight + drop });
+      // A hyphenated word is not divided between two pages, unless its lines would fill much of a page.
+      else if (s.midWord?.[i] && topOf(i + 2) - start < pageHeight / 2) carry = start;
+      else atoms.push({ start, end: topOf(i + 1) });
     }
   }
   if (carry !== null || !atoms.length) atoms.push({ start: carry ?? 0, end: row.height });

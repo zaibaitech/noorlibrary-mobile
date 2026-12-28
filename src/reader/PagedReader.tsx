@@ -1,12 +1,12 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Easing, PanResponder, PixelRatio, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
-import { pageForAnchor, paginate, textAreaHeight, type Page, type RowMeasure } from "../lib/paginate";
+import { ActivityIndicator, Animated, Easing, PanResponder, PixelRatio, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
+import { edgeIsClear, pageForAnchor, paginate, textAreaHeight, type Page, type RowMeasure, type Slice } from "../lib/paginate";
 import { chapterTitle } from "../lib/readerModel";
 import { swipeStep, tapStep } from "../lib/turning";
 import { passageMinutes } from "../lib/readingTime";
 import { useSettings } from "../state/AppProviders";
 import { rowDir } from "../theme/layout";
-import { arabicDrop, bodyStyle } from "./bodyStyle";
+import { bodyStyle } from "./bodyStyle";
 import { ChapterHeading, PassageContent } from "./Passage";
 import { MARGIN, MAX_COLUMN, turnsRtl, type ReaderHandle, type ReaderViewProps } from "./types";
 
@@ -20,6 +20,8 @@ const HEADER = pixels(34);
 const FOOTER = pixels(34);
 /** Least space between the last line and the footer. */
 const BREATHING = pixels(18);
+/** How far a page shows beyond its own lines; less than the space above the footer. */
+const SLACK = pixels(14);
 /** Passages measured per step; small enough to keep page turns smooth while a long chapter is still measuring. */
 const BATCH = 16;
 
@@ -64,13 +66,12 @@ const Pages = forwardRef<{ go: (place: Place) => void }, PagesProps>(function Pa
   const { t, isRTL } = useSettings();
   const rtl = turnsRtl(content.language);
   const direction = rtl ? -1 : 1;
-  const column = Math.min(MAX_COLUMN, size.width - MARGIN * 2);
+  // Whole pixels: Android rounds the width when it measures text and again, differently, when it draws it.
+  const column = Math.floor(Math.min(MAX_COLUMN, size.width - MARGIN * 2) * PixelRatio.get()) / PixelRatio.get();
   const top = pixels(insets.top);
   const available = size.height - top - insets.bottom - HEADER - FOOTER - BREATHING;
   const pageHeight = useMemo(() => {
-    const arabic = content.language === "ar" && settings.mode !== "english";
-    const body = bodyStyle(settings, arabic);
-    return textAreaHeight(available, body.lineHeight, arabic ? arabicDrop(body.fontSize) : 0);
+    return textAreaHeight(available, bodyStyle(settings, content.language === "ar" && settings.mode !== "english").lineHeight);
   }, [available, content.language, settings]);
 
   const [place, setPlace] = useState<Place>(saved.current!);
@@ -227,7 +228,13 @@ const Pages = forwardRef<{ go: (place: Place) => void }, PagesProps>(function Pa
     if (!s || s === "wait") {
       return s === "wait" || !spot ? <ActivityIndicator style={{ flex: 1 }} color={palette.accent} /> : null;
     }
-    if (s.chapter >= chapters.length) return <View style={{ flex: 1, justifyContent: "center", paddingTop: insets.top, paddingBottom: insets.bottom }}>{props.end}</View>;
+    if (s.chapter >= chapters.length) {
+      return (
+        <ScrollView style={{ alignSelf: "stretch" }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }}>
+          {props.end}
+        </ScrollView>
+      );
+    }
     const rows = chapters[s.chapter];
     const { count, minutesLeft } = info(s);
     const left = Math.ceil(minutesLeft);
@@ -239,12 +246,7 @@ const Pages = forwardRef<{ go: (place: Place) => void }, PagesProps>(function Pa
         </Text>
         <View style={{ flex: 1, width: column }}>
           {(pagesOf(s.chapter).pages[s.page] ?? []).map((slice) => (
-            // Clips to the lines of this page. Highlights and margin marks may reach past the sides.
-            <View key={slice.row} style={{ height: pixels(slice.to) - pixels(slice.from), flexShrink: 0, overflow: "hidden", marginHorizontal: -MARGIN, paddingHorizontal: MARGIN }}>
-              <View style={{ marginTop: -pixels(slice.from) }}>
-                <Row {...props} rowIndex={slice.row} chapter={s.chapter} rows={rows} onPress={onPress} onMeasure={verify(s.chapter, slice.row)} />
-              </View>
-            </View>
+            <PageSlice key={`${slice.row}.${slice.from}`} {...props} rowIndex={slice.row} chapter={s.chapter} rows={rows} slice={slice} measured={measured[s.chapter][slice.row]} onPress={onPress} onMeasure={verify(s.chapter, slice.row)} />
           ))}
         </View>
         <View style={[styles.pageFooter, { width: column, marginBottom: insets.bottom, flexDirection: rowDir(isRTL) }]}>
@@ -290,13 +292,35 @@ const Pages = forwardRef<{ go: (place: Place) => void }, PagesProps>(function Pa
   );
 });
 
-function Row({ rows, rowIndex, chapter, onPress, onMeasure, onPassage, content, settings, palette, arabicUi, highlights, bookmarks, flash }: ReaderViewProps & { rows: ReaderViewProps["chapters"][number]; rowIndex: number; chapter: number; onPress: (e: GestureResponderEvent) => void; onMeasure: (m: RowMeasure) => void }) {
+type RowProps = ReaderViewProps & { rows: ReaderViewProps["chapters"][number]; rowIndex: number; chapter: number; slice: Slice; measured: RowMeasure; onPress: (e: GestureResponderEvent) => void; onMeasure: (m: RowMeasure) => void };
+
+/** The part of a passage one page shows. */
+function PageSlice(props: RowProps) {
+  const { slice, measured } = props;
+  const [exact, setExact] = useState(false);
+  const [from, to] = [pixels(slice.from), pixels(slice.to)];
+  // Lines of other pages are not drawn at all, so the edges can leave room for a line that sits a few pixels off,
+  // and for Arabic marks that hang below it. Highlights may reach past the sides.
+  const above = !exact && edgeIsClear(measured.segments, slice.from) ? SLACK : 0;
+  const below = !exact && edgeIsClear(measured.segments, slice.to) ? SLACK : 0;
+  return (
+    <View style={{ height: to - from, flexShrink: 0, marginHorizontal: -MARGIN }}>
+      <View style={{ position: "absolute", top: -above, bottom: -below, left: 0, right: 0, overflow: "hidden", paddingHorizontal: MARGIN }}>
+        <View style={{ marginTop: above - from }}>
+          <Row {...props} onMoved={() => setExact(true)} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function Row({ rows, rowIndex, chapter, slice, measured, onPress, onMeasure, onMoved, onPassage, content, settings, palette, arabicUi, highlights, bookmarks, flash }: RowProps & { onMoved: () => void }) {
   const row = rows[rowIndex];
   if (row.kind === "chapter") return <ChapterHeading row={row} content={content} settings={settings} palette={palette} arabicUi={arabicUi} onMeasure={onMeasure} />;
   const id = row.passage.id;
   return (
     <Pressable onPress={onPress} onLongPress={() => onPassage({ passage: row.passage, chapterId: content.chapters[chapter].id })} delayLongPress={350}>
-      <PassageContent row={row} language={content.language} settings={settings} palette={palette} highlight={highlights.get(id)} bookmarked={bookmarks.has(id)} flash={flash === id} onMeasure={onMeasure} />
+      <PassageContent row={row} language={content.language} settings={settings} palette={palette} highlight={highlights.get(id)} bookmarked={bookmarks.has(id)} flash={flash === id} from={slice.from} to={slice.to} measured={measured} onMoved={onMoved} onMeasure={onMeasure} />
     </Pressable>
   );
 }

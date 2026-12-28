@@ -19,6 +19,7 @@ import { resolvePalette, type ReaderPalette } from "../../src/lib/readerSettings
 import { hasArabic, searchPassages } from "../../src/lib/search";
 import { PagedReader } from "../../src/reader/PagedReader";
 import { PassageSheet } from "../../src/reader/PassageSheet";
+import { SampleEnd, type UnlockResult } from "../../src/reader/SampleEnd";
 import { ScrollReader } from "../../src/reader/ScrollReader";
 import { Scrubber } from "../../src/reader/Scrubber";
 import { HIGHLIGHT_FILL, turnsRtl, type PassageTarget, type ReaderHandle, type ReaderPosition } from "../../src/reader/types";
@@ -59,7 +60,7 @@ export default function ReaderScreen() {
   const insets = useSafeAreaInsets();
   const { t, language, isRTL, dark, readerDefaults: settings, setReaderDefaults: setSettings, ready: settingsReady } = useSettings();
   const { account, ready: authReady } = useAuth();
-  const { books, keep, remove } = useLibrary();
+  const { books, keep, remove, refreshLibrary } = useLibrary();
   const arabicUi = language === "ar";
 
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -136,6 +137,20 @@ export default function ReaderScreen() {
     const start = shared >= 0 ? { chapterIndex: shared, unitId: wantedPassage } : byUnit >= 0 ? { chapterIndex: byUnit, unitId: resume!.unitId, fraction: resume!.fraction } : { chapterIndex: Math.max(0, byChapter) };
     setLoaded({ book, content, knownPercent: resume?.percent ?? 0, start, resumed: shared >= 0 || !!resume });
     void markBookOpened({ bookId: id, edition, title: book.title, titleAr: book.titleAr, author: book.author, coverUrl: book.coverUrl, paid: book.paid });
+  };
+
+  /** The free sample has ended: if the book is on the account by now, go on in the whole book from the same place. */
+  const unlock = async (): Promise<UnlockResult> => {
+    const now = loaded?.content;
+    if (!now) return "unreachable";
+    const owned = await refreshLibrary();
+    if (typeof owned === "string") return owned;
+    if (!owned.has(id)) return "locked";
+    const result = await fetchFullContent(id, now.edition);
+    if (!result.ok || result.content.access !== "full") return "unreachable";
+    await keep(result.content, loaded.book.paid);
+    void load(now.edition, now.chapters.flatMap((c) => c.units).at(-1)?.id);
+    return "unlocked";
   };
 
   const canLoad = !!id && authReady && settingsReady && books.length > 0;
@@ -290,7 +305,7 @@ export default function ReaderScreen() {
         flash={flash}
         insets={insets}
         badge={content.access === "sample" ? t("sample") : excerpt ? t("excerpt") : undefined}
-        end={<EndCard book={book} content={content} palette={palette} excerpt={excerpt} onRetry={() => void load(content.edition)} />}
+        end={content.access === "sample" ? <View style={{ paddingHorizontal: 20 }}><SampleEnd book={book} palette={palette} onUnlock={unlock} /></View> : <EndCard book={book} palette={palette} excerpt={excerpt} onRetry={() => void load(content.edition)} />}
         onPosition={setPosition}
         onTap={() => setChrome((c) => !c)}
         onPassage={setPassage}
@@ -534,14 +549,12 @@ function EmptyLine({ text, palette }: { text: string; palette: ReaderPalette }) 
 }
 
 /** After the last passage: what happened, and the one sensible next step. */
-function EndCard({ book, content, palette, excerpt, onRetry }: { book: CatalogBook; content: BookContent; palette: ReaderPalette; excerpt: boolean; onRetry: () => void }) {
+function EndCard({ book, palette, excerpt, onRetry }: { book: CatalogBook; palette: ReaderPalette; excerpt: boolean; onRetry: () => void }) {
   const { t, language } = useSettings();
-  const { account } = useAuth();
   const { books } = useLibrary();
   const router = useRouter();
   const step = MALIKI_PATH.findIndex((s) => s.bookId === book.id);
   const next = step >= 0 ? books.find((b) => b.id === MALIKI_PATH[step + 1]?.bookId) : undefined;
-  const sample = content.access === "sample";
 
   let heading = t("endOfBook");
   let body: string | undefined = displayTitle(book, language === "ar");
@@ -550,10 +563,6 @@ function EndCard({ book, content, palette, excerpt, onRetry }: { book: CatalogBo
     heading = t("endOfExcerpt");
     body = t("endOfExcerptBody");
     action = { label: t("retry"), run: onRetry };
-  } else if (sample) {
-    heading = t("endOfSample");
-    body = t("sampleNote");
-    action = account ? { label: t("bookDetails"), run: () => router.replace({ pathname: "/book/[id]", params: { id: book.id } }) } : { label: t("alreadyOwn"), run: () => router.replace({ pathname: "/account", params: { book: book.id } }) };
   } else if (next) {
     body = t("nextUp", { title: displayTitle(next, language === "ar") });
     action = { label: t("openNext"), run: () => router.replace({ pathname: "/book/[id]", params: { id: next.id } }) };

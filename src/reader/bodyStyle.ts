@@ -8,9 +8,6 @@ export type BodyStyle = TextStyle & { fontSize: number; lineHeight: number };
 /** Every line height in the reader goes through this, so pages can break exactly between lines. */
 export const lineOf = (height: number) => wholePixelLine(height, PixelRatio.get(), Platform.OS === "android");
 
-/** See Segment.drop. */
-export const arabicDrop = (fontSize: number) => PixelRatio.roundToNearestPixel(fontSize * 0.1);
-
 /**
  * The one body style of each script. Every paragraph, list item, quotation and note in a book uses it, so only
  * chapter headings and sub-headings ever differ in size.
